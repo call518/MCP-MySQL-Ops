@@ -193,10 +193,6 @@ generated operations are present.
   [3.4](#34-reasoning-model-compatibility).
 - Direct MCP works but MCPO fails: inspect the MCPO local config independently;
   the two paths have separate client settings.
-- MCPO reports an expired or unknown MCP session after the server restarts:
-  run `docker compose restart mcpo-proxy` after `mcp-server` is healthy. To
-  recreate both safely, use
-  `docker compose up -d --force-recreate mcp-server mcpo-proxy`.
 - A container cannot connect to `localhost`: use the container URLs in the
   table above; `localhost` inside a container is that same container.
 - MySQL connection fails: verify whether `MYSQL_HOST` is resolvable from the
