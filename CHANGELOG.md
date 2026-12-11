@@ -4,6 +4,12 @@ Generated from Git history by `python scripts/generate_changelog.py`.
 Each release lists its non-merge commits, newest first, except commits
 that change only CHANGELOG.md; dates are tag dates in UTC.
 
+## [1.6.0](https://github.com/call518/MCP-MySQL-Ops/compare/1.5.9...1.6.0) - 2026-12-11
+
+- chore(release): add CHANGELOG.md generated from release tags ([1ec48a7](https://github.com/call518/MCP-MySQL-Ops/commit/1ec48a7cc87126effbdd81af4300e7941b8ab6bf))
+- chore(release): show each commit's author date in UTC in release notes ([33a4acc](https://github.com/call518/MCP-MySQL-Ops/commit/33a4acc087535c6fd7e1dcb612c3c111fd2a07ec))
+- build(deps): bump filelock from 4.2.1 to 4.3.0 ([5ba3a6c](https://github.com/call518/MCP-MySQL-Ops/commit/5ba3a6ce8812c1dfdd01d7c935500aaf8fe93729))
+
 ## [1.5.9](https://github.com/call518/MCP-MySQL-Ops/compare/1.5.8...1.5.9) - 2026-12-05
 
 - fix: run streamable-http transport in stateless mode ([c9469f2](https://github.com/call518/MCP-MySQL-Ops/commit/c9469f214558e4d6860652e2f430d1634cd21ac3))
