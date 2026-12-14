@@ -82,21 +82,29 @@ class TestCoreTools:
         assert "customers" in result.lower() or "orders" in result.lower()
 
     async def test_get_table_schema_info(self, setup_env):
-        major, minor, _ = setup_env
-        if (major, minor) == (5, 7):
-            pytest.xfail(
-                "Known bug in mcp_main.get_table_schema_info: SQL queries "
-                "select lowercase information_schema columns but the result "
-                "dict is read with uppercase keys (e.g. col['COLUMN_NAME']). "
-                "MySQL 5.7 returns lowercase keys; 8.0+ returns uppercase. "
-                "Fix: use lowercase keys in code, or alias columns to "
-                "uppercase in the SQL."
-            )
         result = await get_table_schema_info(
             table_name="customers", database_name="testdb"
         )
         assert_tool_result(result, "get_table_schema_info")
         assert "customer" in result.lower() or "email" in result.lower()
+
+    async def test_get_table_schema_info_sections(self, setup_env):
+        """Columns, indexes, and foreign keys are read from the rows on every
+        version: unaliased information_schema columns come back lowercase on
+        5.7 and uppercase on 8.0+."""
+        result = await get_table_schema_info(
+            table_name="orders", database_name="testdb"
+        )
+
+        assert not result.startswith("Error"), result[:300]
+        for line in [
+            "  total_amount decimal(10,2) NOT NULL",
+            "  status varchar(20) NOT NULL DEFAULT pending (MUL)",
+            "  idx_orders_customer_id (customer_id) BTREE",
+            "  UNIQUE PRIMARY (id) BTREE",
+            "  fk_orders_customer: customer_id -> testdb.customers.id",
+        ]:
+            assert line in result, f"{line!r} missing from:\n{result}"
 
     async def test_get_table_schema_info_unknown_table(self, setup_env):
         # Should not throw — should return a "not found" message
@@ -424,10 +432,6 @@ def _read_only_of_new_client(port: int) -> int:
 class TestThroughProxySQL:
     @pytest.mark.parametrize("tool_name", TOOL_NAMES)
     async def test_tool_works(self, proxysql_env, tool_name):
-        major, minor, _, _ = proxysql_env
-        if tool_name == "get_table_schema_info" and (major, minor) == (5, 7):
-            pytest.xfail("Same MySQL 5.7 key-case bug as TestCoreTools")
-
         result = await _fn(tool_name)(**REQUIRED_ARGS.get(tool_name, {}))
 
         assert_tool_result(result, tool_name)

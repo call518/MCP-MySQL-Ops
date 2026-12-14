@@ -39,8 +39,6 @@ from .version_compat import (
     get_slow_queries_query,
     get_table_io_stats_query,
     get_lock_waits_query,
-    get_innodb_status_query,
-    get_replication_status_query,
 )
 
 # =============================================================================
@@ -435,16 +433,16 @@ async def get_table_schema_info(table_name: str, database_name: Optional[str] = 
         # Get column information
         columns_query = """
         SELECT 
-            column_name,
-            data_type,
-            is_nullable,
-            column_default,
-            extra,
-            column_key,
-            column_comment,
-            character_maximum_length,
-            numeric_precision,
-            numeric_scale
+            column_name AS column_name,
+            data_type AS data_type,
+            is_nullable AS is_nullable,
+            column_default AS column_default,
+            extra AS extra,
+            column_key AS column_key,
+            column_comment AS column_comment,
+            character_maximum_length AS character_maximum_length,
+            numeric_precision AS numeric_precision,
+            numeric_scale AS numeric_scale
         FROM information_schema.columns
         WHERE table_schema = %s AND table_name = %s
         ORDER BY ordinal_position
@@ -453,12 +451,12 @@ async def get_table_schema_info(table_name: str, database_name: Optional[str] = 
         # Get indexes
         indexes_query = """
         SELECT 
-            index_name,
-            column_name,
-            seq_in_index,
-            non_unique,
-            index_type,
-            index_comment
+            index_name AS index_name,
+            column_name AS column_name,
+            seq_in_index AS seq_in_index,
+            non_unique AS non_unique,
+            index_type AS index_type,
+            index_comment AS index_comment
         FROM information_schema.statistics
         WHERE table_schema = %s AND table_name = %s
         ORDER BY index_name, seq_in_index
@@ -467,13 +465,13 @@ async def get_table_schema_info(table_name: str, database_name: Optional[str] = 
         # Get foreign keys
         fk_query = """
         SELECT 
-            kcu.constraint_name,
-            kcu.column_name,
-            kcu.referenced_table_schema,
-            kcu.referenced_table_name,
-            kcu.referenced_column_name,
-            rc.update_rule,
-            rc.delete_rule
+            kcu.constraint_name AS constraint_name,
+            kcu.column_name AS column_name,
+            kcu.referenced_table_schema AS referenced_table_schema,
+            kcu.referenced_table_name AS referenced_table_name,
+            kcu.referenced_column_name AS referenced_column_name,
+            rc.update_rule AS update_rule,
+            rc.delete_rule AS delete_rule
         FROM information_schema.key_column_usage kcu
         JOIN information_schema.referential_constraints rc 
             ON kcu.constraint_name = rc.constraint_name 
@@ -498,28 +496,28 @@ async def get_table_schema_info(table_name: str, database_name: Optional[str] = 
         # Column information
         result.append("=== Columns ===")
         for col in columns:
-            col_def = f"{col['COLUMN_NAME']} {col['DATA_TYPE']}"
+            col_def = f"{col['column_name']} {col['data_type']}"
             
             # Add length/precision
-            if col['CHARACTER_MAXIMUM_LENGTH']:
-                col_def += f"({col['CHARACTER_MAXIMUM_LENGTH']})"
-            elif col['NUMERIC_PRECISION']:
-                if col['NUMERIC_SCALE']:
-                    col_def += f"({col['NUMERIC_PRECISION']},{col['NUMERIC_SCALE']})"
+            if col['character_maximum_length']:
+                col_def += f"({col['character_maximum_length']})"
+            elif col['numeric_precision']:
+                if col['numeric_scale']:
+                    col_def += f"({col['numeric_precision']},{col['numeric_scale']})"
                 else:
-                    col_def += f"({col['NUMERIC_PRECISION']})"
+                    col_def += f"({col['numeric_precision']})"
             
             # Add constraints
-            if col['IS_NULLABLE'] == 'NO':
+            if col['is_nullable'] == 'NO':
                 col_def += " NOT NULL"
-            if col['COLUMN_DEFAULT'] is not None:
-                col_def += f" DEFAULT {col['COLUMN_DEFAULT']}"
-            if col['EXTRA']:
-                col_def += f" {col['EXTRA']}"
-            if col['COLUMN_KEY']:
-                col_def += f" ({col['COLUMN_KEY']})"
-            if col['COLUMN_COMMENT']:
-                col_def += f" COMMENT '{col['COLUMN_COMMENT']}'"
+            if col['column_default'] is not None:
+                col_def += f" DEFAULT {col['column_default']}"
+            if col['extra']:
+                col_def += f" {col['extra']}"
+            if col['column_key']:
+                col_def += f" ({col['column_key']})"
+            if col['column_comment']:
+                col_def += f" COMMENT '{col['column_comment']}'"
                 
             result.append(f"  {col_def}")
         
@@ -530,32 +528,32 @@ async def get_table_schema_info(table_name: str, database_name: Optional[str] = 
             index_columns = []
             
             for idx in indexes:
-                if current_index != idx['INDEX_NAME']:
+                if current_index != idx['index_name']:
                     if current_index:
-                        unique = "" if index_columns[0]['NON_UNIQUE'] else "UNIQUE "
-                        cols = ", ".join([ic['COLUMN_NAME'] for ic in index_columns])
-                        index_type = index_columns[0].get('INDEX_TYPE', '')
+                        unique = "" if index_columns[0]['non_unique'] else "UNIQUE "
+                        cols = ", ".join([ic['column_name'] for ic in index_columns])
+                        index_type = index_columns[0].get('index_type', '')
                         result.append(f"  {unique}{current_index} ({cols}) {index_type}")
                     
-                    current_index = idx['INDEX_NAME']
+                    current_index = idx['index_name']
                     index_columns = [idx]
                 else:
                     index_columns.append(idx)
             
             # Add last index
             if current_index and index_columns:
-                unique = "" if index_columns[0]['NON_UNIQUE'] else "UNIQUE "
-                cols = ", ".join([ic['COLUMN_NAME'] for ic in index_columns])
-                index_type = index_columns[0].get('INDEX_TYPE', '')
+                unique = "" if index_columns[0]['non_unique'] else "UNIQUE "
+                cols = ", ".join([ic['column_name'] for ic in index_columns])
+                index_type = index_columns[0].get('index_type', '')
                 result.append(f"  {unique}{current_index} ({cols}) {index_type}")
         
         # Foreign key information
         if foreign_keys:
             result.append("\n=== Foreign Keys ===")
             for fk in foreign_keys:
-                fk_def = f"{fk['CONSTRAINT_NAME']}: {fk['COLUMN_NAME']} -> {fk['REFERENCED_TABLE_SCHEMA']}.{fk['REFERENCED_TABLE_NAME']}.{fk['REFERENCED_COLUMN_NAME']}"
-                if fk['UPDATE_RULE'] != 'RESTRICT' or fk['DELETE_RULE'] != 'RESTRICT':
-                    fk_def += f" (ON UPDATE {fk['UPDATE_RULE']}, ON DELETE {fk['DELETE_RULE']})"
+                fk_def = f"{fk['constraint_name']}: {fk['column_name']} -> {fk['referenced_table_schema']}.{fk['referenced_table_name']}.{fk['referenced_column_name']}"
+                if fk['update_rule'] != 'RESTRICT' or fk['delete_rule'] != 'RESTRICT':
+                    fk_def += f" (ON UPDATE {fk['update_rule']}, ON DELETE {fk['delete_rule']})"
                 result.append(f"  {fk_def}")
         
         return "\n".join(result)

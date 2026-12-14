@@ -37,11 +37,6 @@ class MySQLVersion:
         return False
 
     @property
-    def is_modern(self) -> bool:
-        """Check if this is a modern MySQL version (8.0+)."""
-        return self.major >= 8
-
-    @property
     def is_supported(self) -> bool:
         """Check if this version meets the project's minimum supported version.
 
@@ -56,29 +51,9 @@ class MySQLVersion:
         return self.major >= 5 and (self.major > 5 or self.minor >= 5)
         
     @property
-    def has_sys_schema(self) -> bool:
-        """Check if sys schema is available (MySQL 5.7+)."""
-        return self.major >= 5 and (self.major > 5 or self.minor >= 7)
-        
-    @property
-    def has_information_schema_innodb_tables(self) -> bool:
-        """Check if INFORMATION_SCHEMA InnoDB tables are available (MySQL 5.5+)."""
-        return self.major >= 5 and (self.major > 5 or self.minor >= 5)
-        
-    @property
     def has_data_locks_table(self) -> bool:
         """Check if data_locks table is available in Performance Schema (MySQL 8.0+)."""
         return self.major >= 8
-        
-    @property
-    def has_replica_status(self) -> bool:
-        """Check if SHOW REPLICA STATUS is available (MySQL 8.0.22+)."""
-        return self.major >= 8 and (self.major > 8 or (self.minor >= 0 and self.patch >= 22))
-        
-    @property
-    def has_innodb_metrics(self) -> bool:
-        """Check if INFORMATION_SCHEMA.INNODB_METRICS is available (MySQL 5.6+)."""
-        return self.major >= 5 and (self.major > 5 or self.minor >= 6)
 
 
 # Minimum MySQL version supported by this project. The codebase relies on
@@ -284,35 +259,3 @@ async def get_lock_waits_query(database: str = None) -> str:
         """
     
     return base_query
-
-
-async def get_innodb_status_query(database: str = None) -> str:
-    """Get InnoDB status information query.
-    
-    Args:
-        database: Database name to connect to
-        
-    Returns:
-        SQL query string
-    """
-    # This is available in all MySQL versions with InnoDB
-    return "SHOW ENGINE INNODB STATUS"
-
-
-async def get_replication_status_query(database: str = None) -> str:
-    """Get version-compatible replication status query.
-    
-    Args:
-        database: Database name to connect to
-        
-    Returns:
-        SQL query string
-    """
-    version = await get_mysql_version(database)
-    
-    if version and version.has_replica_status:
-        # MySQL 8.0.22+ uses REPLICA instead of SLAVE
-        return "SHOW REPLICA STATUS"
-    else:
-        # Older versions use SLAVE
-        return "SHOW SLAVE STATUS"
