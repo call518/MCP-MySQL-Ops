@@ -4,6 +4,11 @@ Generated from Git history by `python scripts/generate_changelog.py`.
 Each release lists its non-merge commits, newest first, except commits
 that change only CHANGELOG.md; dates are tag dates in UTC.
 
+## [1.6.1](https://github.com/call518/MCP-MySQL-Ops/compare/1.6.0...1.6.1) - 2026-12-14
+
+- fix: enforce read-only access, stop SQL injection, and surface real errors ([db9c9cd](https://github.com/call518/MCP-MySQL-Ops/commit/db9c9cdae9486bfc8acb7049a87189cddca1b533))
+- Fix LICENSE ([bd15325](https://github.com/call518/MCP-MySQL-Ops/commit/bd153256064a08a9b33ae0db1364b7d854966311))
+
 ## [1.6.0](https://github.com/call518/MCP-MySQL-Ops/compare/1.5.9...1.6.0) - 2026-12-11
 
 - chore(release): add CHANGELOG.md generated from release tags ([1ec48a7](https://github.com/call518/MCP-MySQL-Ops/commit/1ec48a7cc87126effbdd81af4300e7941b8ab6bf))
