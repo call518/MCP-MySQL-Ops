@@ -4,6 +4,11 @@ Generated from Git history by `python scripts/generate_changelog.py`.
 Each release lists its non-merge commits, newest first, except commits
 that change only CHANGELOG.md; dates are tag dates in UTC.
 
+## [1.6.2](https://github.com/call518/MCP-MySQL-Ops/compare/1.6.1...1.6.2) - 2026-12-14
+
+- fix: read schema info on MySQL 5.7 and remove unused version helpers ([cc0c5cf](https://github.com/call518/MCP-MySQL-Ops/commit/cc0c5cfb0c8c4115c9f8c5042cdfcc43ab5790e8))
+- test: run integration tests through ProxySQL for every MySQL version ([33f395f](https://github.com/call518/MCP-MySQL-Ops/commit/33f395f8d257e9f511740af8a32c34c8f241b827))
+
 ## [1.6.1](https://github.com/call518/MCP-MySQL-Ops/compare/1.6.0...1.6.1) - 2026-12-14
 
 - fix: enforce read-only access, stop SQL injection, and surface real errors ([db9c9cd](https://github.com/call518/MCP-MySQL-Ops/commit/db9c9cdae9486bfc8acb7049a87189cddca1b533))
