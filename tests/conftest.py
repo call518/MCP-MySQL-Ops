@@ -11,9 +11,15 @@ import pytest
 # Ensure src is importable
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), "..", "src"))
 
-DOCKER_COMPOSE_FILE = str(
-    Path(__file__).parent / "docker" / "docker-compose.test.yml"
-)
+DOCKER_DIR = Path(__file__).parent / "docker"
+DOCKER_COMPOSE_FILE = str(DOCKER_DIR / "docker-compose.test.yml")
+# A ProxySQL in front of every MySQL version, started with the MySQL stack.
+DOCKER_COMPOSE_PROXYSQL_FILE = str(DOCKER_DIR / "docker-compose.proxysql.yml")
+DOCKER_COMPOSE = [
+    "docker", "compose",
+    "-f", DOCKER_COMPOSE_FILE,
+    "-f", DOCKER_COMPOSE_PROXYSQL_FILE,
+]
 
 # MySQL version configs: (major, minor, port)
 MYSQL_VERSIONS = [
@@ -21,6 +27,9 @@ MYSQL_VERSIONS = [
     (8, 0, 3380),
     (8, 4, 3384),
 ]
+
+# Host port of the ProxySQL service in front of each MySQL port.
+PROXYSQL_PORTS = {3357: 6357, 3380: 6380, 3384: 6384}
 
 MYSQL_USER = "root"
 MYSQL_PASSWORD = "testpass"
@@ -100,19 +109,20 @@ def docker_compose_mysql():
     those fixtures run without Docker.
 
     Automatically detects if containers are already running (e.g. in CI
-    or during repeated local runs) and skips Docker lifecycle in that case.
+    or during repeated local runs) and skips Docker lifecycle in that case;
+    the ProxySQL tests then run only if those services are reachable too.
     """
     if _all_mysql_initialized():
         print("\n[conftest] Containers already running — skipping Docker lifecycle.")
         yield
         return
 
-    print("\n[conftest] Starting test MySQL containers (5.7, 8.0, 8.4)...")
-    subprocess.run(
-        ["docker", "compose", "-f", DOCKER_COMPOSE_FILE, "up", "-d"],
-        check=True,
+    print(
+        "\n[conftest] Starting test MySQL containers "
+        "(5.7, 8.0, 8.4, with a ProxySQL for each)..."
     )
     try:
+        subprocess.run([*DOCKER_COMPOSE, "up", "-d", "--wait"], check=True)
         print(
             f"[conftest] Waiting for all instances "
             f"(timeout: {WAIT_TIMEOUT_SEC}s)..."
@@ -122,10 +132,7 @@ def docker_compose_mysql():
         yield
     finally:
         print("\n[conftest] Tearing down test containers and volumes...")
-        subprocess.run(
-            ["docker", "compose", "-f", DOCKER_COMPOSE_FILE, "down", "-v"],
-            check=False,
-        )
+        subprocess.run([*DOCKER_COMPOSE, "down", "-v"], check=False)
         print("[conftest] Cleanup complete.")
 
 
@@ -150,11 +157,8 @@ def mysql_config(request: pytest.FixtureRequest, docker_compose_mysql):
     return major, minor, port
 
 
-@pytest.fixture
-def setup_env(monkeypatch: pytest.MonkeyPatch, mysql_config):
-    """Set environment variables so MCP tools connect to the right MySQL instance."""
-    major, minor, port = mysql_config
-
+def _point_tools_at(monkeypatch: pytest.MonkeyPatch, port: int) -> None:
+    """Set environment variables so MCP tools connect to the service on `port`."""
     monkeypatch.setenv("MYSQL_HOST", MYSQL_HOST)
     monkeypatch.setenv("MYSQL_PORT", str(port))
     monkeypatch.setenv("MYSQL_USER", MYSQL_USER)
@@ -179,4 +183,28 @@ def setup_env(monkeypatch: pytest.MonkeyPatch, mysql_config):
         },
     )
 
+
+@pytest.fixture
+def setup_env(monkeypatch: pytest.MonkeyPatch, mysql_config):
+    """Point the MCP tools directly at each MySQL instance."""
+    major, minor, port = mysql_config
+    _point_tools_at(monkeypatch, port)
     yield major, minor, port
+
+
+@pytest.fixture
+def proxysql_env(monkeypatch: pytest.MonkeyPatch, mysql_config):
+    """Point the MCP tools at the ProxySQL in front of each MySQL instance.
+
+    Yields (major, minor, mysql_port, proxysql_port); skips when the ProxySQL
+    service is not reachable.
+    """
+    major, minor, port = mysql_config
+    proxysql_port = PROXYSQL_PORTS[port]
+    if not is_mysql_available(proxysql_port):
+        pytest.skip(
+            f"ProxySQL for MySQL {major}.{minor} not available on port "
+            f"{proxysql_port}"
+        )
+    _point_tools_at(monkeypatch, proxysql_port)
+    yield major, minor, port, proxysql_port

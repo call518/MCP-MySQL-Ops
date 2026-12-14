@@ -1,0 +1,55 @@
+# ProxySQL in front of each MySQL service of docker-compose.test.yml, one per
+# version. tests/conftest.py starts and removes it together with that file;
+# by hand:
+#   docker compose -f tests/docker/docker-compose.test.yml \
+#     -f tests/docker/docker-compose.proxysql.yml up -d --wait
+# Host ports: 63NN for mysqlNN (6357, 6380, 6384).
+# The container fills the backend service name (BACKEND) into its
+# configuration template.
+
+x-proxysql: &proxysql
+  image: proxysql/proxysql:3.0.13
+  command:
+    - sh
+    - -c
+    - |
+      sed "s/@BACKEND@/$$BACKEND/" /etc/proxysql.cnf.template > /tmp/proxysql.cnf
+      exec proxysql -f --idle-threads -c /tmp/proxysql.cnf -D /var/lib/proxysql
+  volumes:
+    - ./proxysql/proxysql.cnf:/etc/proxysql.cnf.template:ro
+  healthcheck:
+    test: ["CMD-SHELL", "mysql -h127.0.0.1 -P6033 -uroot -ptestpass -e 'SELECT 1'"]
+    interval: 3s
+    timeout: 3s
+    retries: 20
+
+services:
+  proxysql-mysql57:
+    <<: *proxysql
+    environment:
+      BACKEND: mysql57
+    ports:
+      - "127.0.0.1:6357:6033"
+    depends_on:
+      mysql57:
+        condition: service_healthy
+
+  proxysql-mysql80:
+    <<: *proxysql
+    environment:
+      BACKEND: mysql80
+    ports:
+      - "127.0.0.1:6380:6033"
+    depends_on:
+      mysql80:
+        condition: service_healthy
+
+  proxysql-mysql84:
+    <<: *proxysql
+    environment:
+      BACKEND: mysql84
+    ports:
+      - "127.0.0.1:6384:6033"
+    depends_on:
+      mysql84:
+        condition: service_healthy

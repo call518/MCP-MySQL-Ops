@@ -378,3 +378,97 @@ class TestVersionSpecificFeatures:
         assert "information_schema" not in result
         assert "performance_schema" not in result
         assert "mysql\n" not in result and "mysql " not in result.split("===")[-1]
+
+
+# ============================================================================
+# Through ProxySQL (every MySQL version)
+# ============================================================================
+# Services of tests/docker/docker-compose.proxysql.yml, started by the
+# docker_compose_mysql fixture. ProxySQL keeps its own client connections and
+# hands queries to pooled server connections, so these tests check that the
+# session state set by init_command (READ ONLY) reaches the server connection
+# that runs the query and does not reach other clients of the same ProxySQL.
+
+import asyncio  # noqa: E402
+
+from mcp_mysql_ops.version_compat import get_mysql_version  # noqa: E402
+
+TOOL_NAMES = [tool.name for tool in asyncio.run(_mcp_main.mcp.list_tools())]
+# Required arguments; every other parameter keeps its default.
+REQUIRED_ARGS = {
+    "get_table_schema_info": {"table_name": "customers", "database_name": "testdb"},
+}
+
+
+def _read_only_of_new_client(port: int) -> int:
+    """@@transaction_read_only of a fresh client session without init_command."""
+    import pymysql
+
+    from tests.conftest import MYSQL_DB, MYSQL_HOST, MYSQL_PASSWORD, MYSQL_USER
+
+    conn = pymysql.connect(
+        host=MYSQL_HOST,
+        port=port,
+        user=MYSQL_USER,
+        password=MYSQL_PASSWORD,
+        database=MYSQL_DB,
+    )
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT @@transaction_read_only")
+            return cur.fetchone()[0]
+    finally:
+        conn.close()
+
+
+class TestThroughProxySQL:
+    @pytest.mark.parametrize("tool_name", TOOL_NAMES)
+    async def test_tool_works(self, proxysql_env, tool_name):
+        major, minor, _, _ = proxysql_env
+        if tool_name == "get_table_schema_info" and (major, minor) == (5, 7):
+            pytest.xfail("Same MySQL 5.7 key-case bug as TestCoreTools")
+
+        result = await _fn(tool_name)(**REQUIRED_ARGS.get(tool_name, {}))
+
+        assert_tool_result(result, tool_name)
+        assert not result.startswith("Error"), result[:300]
+
+    async def test_version_is_the_servers(self, proxysql_env):
+        """VERSION() reports the MySQL server, not ProxySQL."""
+        major, minor, _, _ = proxysql_env
+
+        version = await get_mysql_version()
+
+        assert (version.major, version.minor) == (major, minor)
+        assert f"{major}.{minor}" in await get_server_info()
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            f"CREATE TABLE testdb.{INJECTION_MARKER_TABLE} (id INT)",
+            "UPDATE testdb.customers SET id = id WHERE 1 = 0",
+            "DELETE FROM testdb.customers WHERE 1 = 0",
+        ],
+    )
+    async def test_session_rejects_writes(self, proxysql_env, statement):
+        import pymysql
+
+        from mcp_mysql_ops.functions import execute_query
+
+        _, _, mysql_port, _ = proxysql_env
+        with pytest.raises(pymysql.MySQLError) as excinfo:
+            await execute_query(statement)
+
+        assert excinfo.value.args[0] == 1792  # ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION
+        assert not _marker_table_exists(mysql_port)
+
+    async def test_read_only_does_not_reach_other_clients(self, proxysql_env):
+        from mcp_mysql_ops.functions import execute_query
+
+        _, _, _, proxysql_port = proxysql_env
+        for _ in range(3):
+            rows = await execute_query("SELECT @@transaction_read_only AS ro")
+            assert rows == [{"ro": 1}]
+
+        for _ in range(8):
+            assert _read_only_of_new_client(proxysql_port) == 0

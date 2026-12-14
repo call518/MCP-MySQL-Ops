@@ -12,8 +12,15 @@ python -m json.tool mcpb/manifest.json
 python -m json.tool mcp-config.json.http
 ```
 
-Integration tests start dedicated MySQL 5.7, 8.0, and 8.4 containers. Docker
-must be available to run them.
+Integration tests start dedicated MySQL 5.7, 8.0, and 8.4 containers and a
+ProxySQL 3.0 container in front of each, then run the tools both directly and
+through ProxySQL. Docker must be available to run them. To start the same
+stack by hand:
+
+```bash
+docker compose -f tests/docker/docker-compose.test.yml \
+  -f tests/docker/docker-compose.proxysql.yml up -d --wait
+```
 
 ## Build an MCPB locally
 
