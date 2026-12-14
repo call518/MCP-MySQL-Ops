@@ -920,7 +920,7 @@ SET SESSION information_schema_stats_expiry = 0;
 
 ## RDS/Aurora MySQL Compatibility
 
-- This server is read-only and works with regular roles on AWS RDS MySQL and Aurora MySQL. All core functionality is available through standard Information Schema and Performance Schema access.
+- This server is read-only and works with regular roles on AWS RDS MySQL and Aurora MySQL. All core functionality is available through standard Information Schema and Performance Schema access. For the required grants, see [Least-privilege account](docs/configuration.md#least-privilege-account).
 - Performance Schema is enabled by default on RDS/Aurora MySQL 8.0+ instances.
 - For enhanced monitoring capabilities, consider Parameter Group configuration:
   ```sql
@@ -1288,9 +1288,10 @@ The MCP server automatically adapts to MySQL versions 5.7.9+ and 8.0+. To test a
 ## Security Notes
 
 - All tools are **read-only** - no data modification capabilities
+- Every connection runs `SET SESSION TRANSACTION READ ONLY`, so MySQL itself rejects data, schema, and account changes
 - Sensitive information (passwords) are masked in outputs
-- No direct SQL execution - only predefined, safe queries
-- Follows principle of least privilege
+- No direct SQL execution - only predefined, safe queries; tool arguments are sent as bound parameters
+- Follows principle of least privilege; see [Read-only enforcement and least-privilege account](docs/configuration.md#read-only-enforcement)
 - Compatible with MySQL security best practices
 
 ---

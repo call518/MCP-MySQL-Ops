@@ -1,3 +1,5 @@
+name: test-mcp-mysql-ops
+
 services:
   mysql57:
     image: mysql:5.7

@@ -15,6 +15,47 @@
 Use a dedicated, least-privilege account in production. Do not commit real
 credentials to `.env`, MCP configuration templates, documentation, or images.
 
+### Read-only enforcement
+
+Read-only access rests on three layers:
+
+1. Tools send only predefined `SELECT` and `SHOW` statements, and tool
+   arguments reach SQL only as bound parameters.
+2. Every connection runs `SET SESSION TRANSACTION READ ONLY` first. MySQL then
+   rejects `INSERT`, `UPDATE`, `DELETE`, `CREATE`/`ALTER`/`DROP`/`TRUNCATE
+   TABLE`, `CREATE USER`, and `SELECT ... FOR UPDATE` with error 1792. This
+   mode does not block `SET GLOBAL`.
+3. The MySQL account's privileges. This is the final boundary, so use an
+   account without write privileges.
+
+### Least-privilege account
+
+Every tool works with this account:
+
+```sql
+CREATE USER 'mcp_ro'@'%' IDENTIFIED BY '<PASSWORD>';
+-- Repeat for each database to inspect, including MYSQL_DATABASE.
+GRANT SELECT ON <DATABASE>.* TO 'mcp_ro'@'%';
+GRANT SELECT ON performance_schema.* TO 'mcp_ro'@'%';
+GRANT PROCESS ON *.* TO 'mcp_ro'@'%';
+GRANT SELECT ON mysql.user TO 'mcp_ro'@'%';
+```
+
+| Privilege | Without it |
+| --- | --- |
+| `SELECT` on `MYSQL_DATABASE` | Every tool fails with error 1044, because each connection opens that database. |
+| `SELECT` on `performance_schema.*` | `get_slow_queries`, `get_table_io_stats`, and `get_lock_monitoring` (MySQL 8.0+) fail with error 1142. |
+| `PROCESS` | `get_active_connections` and `get_connection_info` show only the account's own sessions. |
+| `SELECT` on `mysql.user` | `get_user_list` fails with error 1142. |
+
+`PROCESS` exposes the statement text of other sessions, and `SELECT` on
+`mysql.user` lets the account read password hashes. `get_user_list` masks the
+hashes inside its SQL, so they never leave MySQL. Omit either privilege if the
+tools that need it are not required.
+
+These results were checked against the MySQL 5.7, 8.0, and 8.4 test containers
+in `tests/docker`, not against Amazon RDS or Aurora.
+
 ## Transport
 
 The command defaults to stdio. For HTTP:

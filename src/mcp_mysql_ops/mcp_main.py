@@ -28,7 +28,6 @@ from .functions import (
     get_server_version,
     check_performance_schema_enabled,
     check_slow_query_log_enabled,
-    get_slow_query_data,
     sanitize_connection_info,
     get_current_database_name,
     MYSQL_CONFIG,
@@ -319,7 +318,7 @@ async def get_table_list(database_name: Optional[str] = None, table_type: Option
         if not database_name:
             # Try to use current database first
             current_db = await get_current_database_name()
-            if current_db and current_db != "unknown":
+            if current_db:
                 database_name = current_db
             else:
                 # Show tables from all user databases
@@ -395,7 +394,7 @@ async def get_table_schema_info(table_name: str, database_name: Optional[str] = 
         # Use current database if not specified
         if not database_name:
             current_db = await get_current_database_name()
-            if current_db and current_db != "unknown":
+            if current_db:
                 database_name = current_db
             else:
                 # Provide helpful guidance with available databases
@@ -774,7 +773,11 @@ async def get_user_list(database_name: Optional[str] = None) -> str:
             password_last_changed,
             password_lifetime,
             plugin,
-            authentication_string,
+            CASE
+                WHEN authentication_string IS NULL THEN NULL
+                WHEN authentication_string = '' THEN ''
+                ELSE '***'
+            END AS authentication_string,
             ssl_type,
             max_connections,
             max_user_connections
@@ -792,11 +795,7 @@ async def get_user_list(database_name: Optional[str] = None) -> str:
             # Convert Y/N to Yes/No
             row['account_locked'] = 'Yes' if row['account_locked'] == 'Y' else 'No'
             row['password_expired'] = 'Yes' if row['password_expired'] == 'Y' else 'No'
-            
-            # Hide authentication string for security
-            if row['authentication_string']:
-                row['authentication_string'] = '***'
-            
+
         return format_table_data(result, "MySQL Users")
         
     except Exception as e:
@@ -829,11 +828,13 @@ async def get_server_status(database_name: Optional[str] = None, search_term: Op
     """
     try:
         query = "SHOW STATUS"
-        
+        params = []
+
         if search_term:
-            query += f" LIKE '%{search_term}%'"
-        
-        result = await execute_query(query, database=database_name)
+            query += " LIKE %s"
+            params.append(f"%{search_term}%")
+
+        result = await execute_query(query, params, database=database_name)
         
         if not result:
             search_info = f" matching '{search_term}'" if search_term else ""
@@ -888,7 +889,7 @@ async def get_table_size_info(database_name: Optional[str] = None, limit: int = 
         # If no database specified, analyze all databases
         if not database_name:
             current_db = await get_current_database_name()
-            if current_db and current_db != "unknown":
+            if current_db:
                 database_name = current_db
             else:
                 return await get_all_databases_table_sizes(limit)
@@ -1036,7 +1037,7 @@ async def get_index_usage_stats(database_name: Optional[str] = None, limit: int 
         # Use current database if not specified
         if not database_name:
             current_db = await get_current_database_name()
-            if current_db and current_db != "unknown":
+            if current_db:
                 database_name = current_db
             else:
                 # Provide helpful guidance with available databases
@@ -1182,9 +1183,9 @@ async def get_slow_queries(database_name: Optional[str] = None, limit: int = 20)
             return "Performance Schema is not enabled. Cannot retrieve slow query data."
         
         query = await get_slow_queries_query(database=database_name)
-        query += f" LIMIT {limit}"
-        
-        result = await execute_query(query, database=database_name)
+        query += " LIMIT %s"
+
+        result = await execute_query(query, [limit], database=database_name)
         
         if not result:
             return "No slow query data found"
@@ -1239,9 +1240,9 @@ async def get_table_io_stats(database_name: Optional[str] = None, limit: int = 2
             return "Performance Schema is not enabled. Cannot retrieve I/O statistics."
         
         query = await get_table_io_stats_query(database=database_name)
-        query += f" LIMIT {limit}"
-        
-        result = await execute_query(query, database=database_name)
+        query += " LIMIT %s"
+
+        result = await execute_query(query, [limit], database=database_name)
         
         if not result:
             return "No table I/O statistics found"
@@ -1334,7 +1335,7 @@ async def get_current_database_info(database_name: Optional[str] = None) -> str:
         # Use current database if not specified
         if not database_name:
             current_db = await get_current_database_name()
-            if current_db and current_db != "unknown":
+            if current_db:
                 database_name = current_db
             else:
                 # Provide helpful guidance with available databases

@@ -179,6 +179,183 @@ class TestVersionGatedTools:
 
 
 # ============================================================================
+# Read-only safety: free-text arguments must never reach SQL as SQL
+# ============================================================================
+
+
+INJECTION_MARKER_TABLE = "ro_injection_marker"
+
+# Each payload would create INJECTION_MARKER_TABLE if it were spliced into
+# the SQL text instead of being sent as a bound parameter.
+INJECTION_PAYLOADS = [
+    f"x'; CREATE TABLE testdb.{INJECTION_MARKER_TABLE} (id INT); -- ",
+    f"x%'; CREATE TABLE testdb.{INJECTION_MARKER_TABLE} (id INT); #",
+    f"x\\'; CREATE TABLE testdb.{INJECTION_MARKER_TABLE} (id INT); -- ",
+]
+
+# Tools whose free-text search_term is used in SQL.
+SEARCH_TERM_TOOLS = ["get_server_status", "get_mysql_config"]
+
+
+def _marker_table_exists(port: int) -> bool:
+    import pymysql
+
+    from tests.conftest import MYSQL_DB, MYSQL_HOST, MYSQL_PASSWORD, MYSQL_USER
+
+    conn = pymysql.connect(
+        host=MYSQL_HOST,
+        port=port,
+        user=MYSQL_USER,
+        password=MYSQL_PASSWORD,
+        database=MYSQL_DB,
+    )
+    try:
+        with conn.cursor() as cur:
+            cur.execute(
+                "SELECT 1 FROM information_schema.tables "
+                "WHERE table_schema=%s AND table_name=%s",
+                (MYSQL_DB, INJECTION_MARKER_TABLE),
+            )
+            return cur.fetchone() is not None
+    finally:
+        conn.close()
+
+
+class TestReadOnlySafety:
+    """Tool arguments are bound as parameters, so they cannot add statements."""
+
+    @pytest.mark.parametrize("tool_name", SEARCH_TERM_TOOLS)
+    @pytest.mark.parametrize("payload", INJECTION_PAYLOADS)
+    async def test_search_term_cannot_inject_sql(
+        self, setup_env, tool_name, payload
+    ):
+        _, _, port = setup_env
+        assert not _marker_table_exists(port), "marker table left by earlier run"
+
+        result = await _fn(tool_name)(search_term=payload)
+
+        assert_tool_result(result, f"{tool_name}(injection payload)")
+        assert not result.startswith("Error"), result[:300]
+        assert not _marker_table_exists(port), (
+            f"{tool_name} executed SQL injected through search_term"
+        )
+
+    @pytest.mark.parametrize(
+        "statement",
+        [
+            f"CREATE TABLE testdb.{INJECTION_MARKER_TABLE} (id INT)",
+            "UPDATE testdb.customers SET id = id WHERE 1 = 0",
+            "DELETE FROM testdb.customers WHERE 1 = 0",
+        ],
+    )
+    async def test_session_rejects_writes(self, setup_env, statement):
+        """The server rejects writes on tool connections (read-only session)."""
+        import pymysql
+
+        from mcp_mysql_ops.functions import execute_query
+
+        _, _, port = setup_env
+        with pytest.raises(pymysql.MySQLError) as excinfo:
+            await execute_query(statement)
+
+        assert excinfo.value.args[0] == 1792  # ER_CANT_EXECUTE_IN_READ_ONLY_TRANSACTION
+        assert not _marker_table_exists(port)
+
+    @pytest.mark.parametrize("tool_name", SEARCH_TERM_TOOLS)
+    async def test_search_term_with_quote_is_literal(self, setup_env, tool_name):
+        result = await _fn(tool_name)(search_term="it's")
+
+        assert_tool_result(result, f"{tool_name}(quote)")
+        assert not result.startswith("Error"), result[:300]
+
+
+# ============================================================================
+# Failure reporting: helper failures must surface as the real error
+# ============================================================================
+
+
+# Tools that call get_current_database_name, check_performance_schema_enabled,
+# or get_mysql_version before their own query. A failure in those helpers used
+# to be reported as "not enabled", "no database selected", or "could not
+# determine version" instead of the actual error.
+HELPER_DEPENDENT_CALLS = [
+    ("get_slow_queries", {}, "Error retrieving slow queries"),
+    ("get_table_io_stats", {}, "Error retrieving table I/O stats"),
+    ("get_lock_monitoring", {}, "Error retrieving lock monitoring"),
+    ("get_table_list", {}, "Error retrieving table list"),
+    (
+        "get_table_schema_info",
+        {"table_name": "customers"},
+        "Error retrieving table schema info",
+    ),
+    ("get_table_size_info", {}, "Error retrieving table size info"),
+    ("get_index_usage_stats", {}, "Error retrieving index usage stats"),
+    ("get_current_database_info", {}, "Error retrieving database info"),
+    ("get_active_connections", {}, "Error retrieving active connections"),
+    ("get_connection_info", {}, "Error retrieving connection info"),
+]
+
+
+class TestFailureReporting:
+    @pytest.mark.parametrize(
+        "tool_name,kwargs,error_prefix",
+        HELPER_DEPENDENT_CALLS,
+        ids=[name for name, *_ in HELPER_DEPENDENT_CALLS],
+    )
+    async def test_connection_error_is_reported(
+        self, setup_env, monkeypatch, tool_name, kwargs, error_prefix
+    ):
+        monkeypatch.setenv("MYSQL_PASSWORD", "wrong-password")
+
+        result = await _fn(tool_name)(**kwargs)
+
+        # The tool's own error, not a fallback path's message
+        assert result.startswith(error_prefix), result[:300]
+        assert "1045" in result, result[:300]  # ER_ACCESS_DENIED_ERROR
+
+
+class TestUserListMasking:
+    async def test_password_hash_never_leaves_server(self, setup_env, monkeypatch):
+        """get_user_list masks authentication_string in SQL, not in Python."""
+        import pymysql
+
+        from tests.conftest import MYSQL_HOST, MYSQL_PASSWORD, MYSQL_USER
+
+        _, _, port = setup_env
+        conn = pymysql.connect(
+            host=MYSQL_HOST, port=port, user=MYSQL_USER, password=MYSQL_PASSWORD
+        )
+        try:
+            with conn.cursor() as cur:
+                cur.execute(
+                    "SELECT authentication_string FROM mysql.user "
+                    "WHERE authentication_string <> ''"
+                )
+                hashes = {row[0] for row in cur.fetchall()}
+        finally:
+            conn.close()
+        assert hashes, "test server should have accounts with passwords"
+
+        fetched_rows = []
+        original_execute_query = _mcp_main.execute_query
+
+        async def recording_execute_query(*args, **kwargs):
+            rows = await original_execute_query(*args, **kwargs)
+            # Copy now: the caller may mask values in place afterwards.
+            fetched_rows.extend(dict(row) for row in rows)
+            return rows
+
+        monkeypatch.setattr(_mcp_main, "execute_query", recording_execute_query)
+
+        result = await get_user_list()
+
+        assert_tool_result(result, "get_user_list")
+        assert "***" in result
+        fetched_values = {v for row in fetched_rows for v in row.values()}
+        assert not hashes & fetched_values, "password hashes were fetched"
+
+
+# ============================================================================
 # Version-specific feature verification
 # ============================================================================
 

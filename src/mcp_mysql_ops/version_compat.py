@@ -126,41 +126,33 @@ async def get_mysql_version(database: str = None) -> Optional[MySQLVersion]:
         database: Database name to connect to
         
     Returns:
-        MySQLVersion object or None if detection failed
+        MySQLVersion object, or None if the version string cannot be parsed.
+        Query failures are raised.
     """
-    try:
-        result = await execute_single_query("SELECT VERSION() as version", database=database)
-        if not result:
-            logger.error("Failed to get MySQL version")
-            return None
-            
-        version_str = result["version"]
-        logger.debug(f"Raw MySQL version string: {version_str}")
-        
-        # Parse version string (e.g., "8.0.35" or "8.0.35-log")
-        match = re.match(r"(\d+)\.(\d+)\.(\d+)", version_str)
-        if not match:
-            logger.error(f"Could not parse MySQL version: {version_str}")
-            return None
-            
-        major, minor, patch = map(int, match.groups())
-        version = MySQLVersion(major, minor, patch)
+    result = await execute_single_query("SELECT VERSION() as version", database=database)
+    version_str = result["version"]
+    logger.debug(f"Raw MySQL version string: {version_str}")
 
-        logger.info(f"Detected MySQL version: {version}")
-        if not version.is_supported:
-            logger.error(
-                "Detected MySQL %s is below the minimum supported version %s. "
-                "Tools that depend on performance_schema.processlist "
-                "(get_active_connections, get_connection_info, get_lock_monitoring) "
-                "will fail on this server.",
-                version,
-                MIN_SUPPORTED_VERSION,
-            )
-        return version
-        
-    except Exception as e:
-        logger.error(f"Failed to detect MySQL version: {e}")
+    # Parse version string (e.g., "8.0.35" or "8.0.35-log")
+    match = re.match(r"(\d+)\.(\d+)\.(\d+)", version_str)
+    if not match:
+        logger.error(f"Could not parse MySQL version: {version_str}")
         return None
+
+    major, minor, patch = map(int, match.groups())
+    version = MySQLVersion(major, minor, patch)
+
+    logger.info(f"Detected MySQL version: {version}")
+    if not version.is_supported:
+        logger.error(
+            "Detected MySQL %s is below the minimum supported version %s. "
+            "Tools that depend on performance_schema.processlist "
+            "(get_active_connections, get_connection_info, get_lock_monitoring) "
+            "will fail on this server.",
+            version,
+            MIN_SUPPORTED_VERSION,
+        )
+    return version
 
 
 async def get_slow_queries_query(database: str = None) -> str:

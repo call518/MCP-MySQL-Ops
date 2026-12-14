@@ -19,6 +19,11 @@ MYSQL_CONFIG = {
     "autocommit": True,
 }
 
+# Run on every new connection so the server itself rejects data and schema
+# changes (error 1792). It does not block SET GLOBAL, so tool arguments must
+# still reach SQL only as bound parameters.
+READ_ONLY_SESSION_SQL = "SET SESSION TRANSACTION READ ONLY"
+
 
 def refresh_configs() -> None:
     """Refresh cached MySQL connection details from the current environment."""
@@ -33,27 +38,24 @@ def refresh_configs() -> None:
     )
 
 
-async def get_current_database_name(database: str = None) -> str:
+async def get_current_database_name(database: str = None) -> Optional[str]:
     """Get the name of the currently connected database.
-    
+
     Args:
         database: Database name to connect to. If None, uses default from config.
-        
+
     Returns:
-        Current database name as string
+        Current database name, or None when the connection has no default
+        database. Query failures are raised, not returned as a name.
     """
-    try:
-        query = "SELECT DATABASE() as database_name"
-        result = await execute_query(query, [], database=database)
-        return result[0]['database_name'] if result else "unknown"
-    except Exception as e:
-        logger.error(f"Failed to get current database name: {e}")
-        return "unknown"
+    query = "SELECT DATABASE() as database_name"
+    result = await execute_query(query, [], database=database)
+    return result[0]['database_name'] if result else None
 
 
 async def get_db_connection(database: str = None) -> aiomysql.Connection:
-    """Create MySQL database connection.
-    
+    """Create a MySQL connection whose session is in read-only transaction mode.
+
     Args:
         database: Database name to connect to. If None, uses default from config.
     """
@@ -62,7 +64,8 @@ async def get_db_connection(database: str = None) -> aiomysql.Connection:
         config = MYSQL_CONFIG.copy()
         if database:
             config["db"] = database
-            
+        config["init_command"] = READ_ONLY_SESSION_SQL
+
         conn = await aiomysql.connect(**config)
         logger.debug(f"Connected to MySQL at {config['host']}:{config['port']}/{config['db']}")
         return conn
@@ -195,80 +198,23 @@ def format_table_data(data: List[Dict[str, Any]], title: str = "") -> str:
 
 
 async def get_server_version() -> str:
-    """Return MySQL server version."""
-    try:
-        result = await execute_single_query("SELECT VERSION() as version")
-        return result["version"] if result else "Unknown"
-    except Exception as e:
-        logger.error(f"Failed to get server version: {e}")
-        return f"Error: {e}"
+    """Return MySQL server version. Query failures are raised."""
+    result = await execute_single_query("SELECT VERSION() as version")
+    return result["version"]
 
 
 async def check_performance_schema_enabled() -> bool:
-    """Check if Performance Schema is enabled."""
-    try:
-        query = "SELECT @@performance_schema as enabled"
-        result = await execute_single_query(query)
-        return bool(result["enabled"]) if result else False
-    except Exception:
-        return False
+    """Check if Performance Schema is enabled. Query failures are raised."""
+    query = "SELECT @@performance_schema as enabled"
+    result = await execute_single_query(query)
+    return bool(result["enabled"])
 
 
 async def check_slow_query_log_enabled() -> bool:
-    """Check if slow query log is enabled."""
-    try:
-        query = "SELECT @@slow_query_log as enabled"
-        result = await execute_single_query(query)
-        return bool(result["enabled"]) if result else False
-    except Exception:
-        return False
-
-
-# Performance Schema related functions
-async def get_performance_schema_data(table_name: str, limit: int = 20, database: str = None) -> List[Dict[str, Any]]:
-    """Get data from Performance Schema tables.
-    
-    Args:
-        table_name: Performance Schema table name
-        limit: Maximum number of results to return
-        database: Database name to query (uses default if omitted)
-    """
-    try:
-        query = f"SELECT * FROM performance_schema.{table_name} LIMIT %s"
-        return await execute_query(query, [limit], database=database)
-    except Exception as e:
-        logger.error(f"Failed to fetch performance_schema.{table_name} data: {e}")
-        raise Exception(f"Failed to fetch performance_schema.{table_name} data: {e}")
-
-
-# Slow query related functions
-async def get_slow_query_data(limit: int = 20, database: str = None) -> List[Dict[str, Any]]:
-    """Get slow query data from Performance Schema.
-    
-    Args:
-        limit: Maximum number of results to return
-        database: Database name to query (uses default if omitted)
-    """
-    try:
-        query = """
-        SELECT 
-            digest_text as query,
-            count_star as exec_count,
-            sum_timer_wait/1000000000000 as total_time_sec,
-            avg_timer_wait/1000000000000 as avg_time_sec,
-            sum_rows_examined as rows_examined,
-            sum_rows_sent as rows_sent,
-            first_seen,
-            last_seen
-        FROM performance_schema.events_statements_summary_by_digest 
-        WHERE digest_text IS NOT NULL
-        ORDER BY sum_timer_wait DESC 
-        LIMIT %s
-        """
-        return await execute_query(query, [limit], database=database)
-    except Exception as e:
-        logger.error(f"Failed to fetch slow query data: {e}")
-        raise Exception(f"Failed to fetch slow query data: {e}")
+    """Check if slow query log is enabled. Query failures are raised."""
+    query = "SELECT @@slow_query_log as enabled"
+    result = await execute_single_query(query)
+    return bool(result["enabled"])
 
 
 def sanitize_connection_info() -> Dict[str, Any]:
