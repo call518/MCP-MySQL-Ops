@@ -27,6 +27,12 @@ MySQL 5.7.9 이상 또는 8.0 이상에서 접근 가능한 DB와 전용 조회 
 
 ### OpenWebUI와 Docker Compose 사용
 
+![MCP 클라이언트가 MCP-MySQL-Ops를 통해 MySQL에 연결하는 경로와 선택 사항인 MCPO 프록시](img/MCP-Workflow-of-Quickstart-Tutorial.png)
+
+Claude Desktop은 MCPB 설치 시 stdio를 사용합니다. 이 예제에서 OpenWebUI는
+Streamable HTTP로 MCP 서버에 직접 연결합니다. 점선으로 표시한 MCPO 경로는
+선택 사항입니다. 이 서버는 그림에 표시된 별도의 SSE 전송 방식을 지원하지 않습니다.
+
 Git, Docker Compose 플러그인과 도구 호출을 지원하는 모델 제공자가 필요합니다.
 새로 복제한 저장소에서 다음 명령으로 설정 파일을 준비합니다.
 

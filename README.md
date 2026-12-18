@@ -42,6 +42,7 @@ You need a MySQL account and a server reachable from the computer that runs
 MCP-MySQL-Ops. Choose one path. Claude Desktop uses a local stdio bundle;
 Docker Compose runs the MCP server, OpenWebUI, optional MCPO compatibility
 proxy, and a test MySQL database.
+See the [connection diagram](#flow-diagram-of-quickstarttutorial) for both paths.
 
 All registered MySQL tools are read-only in both paths.
 
@@ -206,7 +207,11 @@ This source tree registers **55 read-only tools**. Published releases may have a
 
 ### Flow Diagram of Quickstart/Tutorial
 
-![Flow Diagram of Quickstart/Tutorial](img/MCP-Workflow-of-Quickstart-Tutorial.png)
+![MCP clients connect to MySQL through MCP-MySQL-Ops, optionally via MCPO](img/MCP-Workflow-of-Quickstart-Tutorial.png)
+
+Claude Desktop uses stdio with MCPB. OpenWebUI connects directly over Streamable
+HTTP in this tutorial. The dashed path through MCPO is optional. This server
+does not offer the separate SSE transport shown in the diagram.
 
 ### 1. Environment Setup
 
