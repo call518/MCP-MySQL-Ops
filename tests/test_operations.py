@@ -22,3 +22,9 @@ async def test_report_limit(monkeypatch):
 async def call(name, **kwargs):
     tool = getattr(server, name)
     return await getattr(tool, "fn", tool)(**kwargs)
+
+
+async def test_transactions(setup_env):
+    result = await call("get_transactions")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "transactions" in result, result

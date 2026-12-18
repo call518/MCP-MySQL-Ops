@@ -1362,6 +1362,23 @@ async def _report(
     return format_table_data(rows, title)
 
 
+@mcp.tool()
+async def get_transactions(limit: RowLimit = 20) -> str:
+    """List InnoDB transactions, including idle open transactions, oldest first."""
+    return await _report(
+        "transactions",
+        """
+        SELECT trx_id, trx_mysql_thread_id AS connection_id, trx_state,
+               trx_started, TIMESTAMPDIFF(SECOND, trx_started, NOW()) AS age_sec,
+               trx_wait_started, trx_rows_locked, trx_rows_modified, trx_is_read_only,
+               trx_isolation_level, trx_query
+        FROM information_schema.innodb_trx
+        ORDER BY trx_started, trx_id
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
