@@ -35,6 +35,7 @@ from .functions import (
 )
 from .version_compat import (
     ensure_min_supported_version,
+    processlist_source,
     get_mysql_version,
     get_slow_queries_query,
     get_table_io_stats_query,
@@ -186,8 +187,8 @@ async def get_active_connections(database_name: Optional[str] = None, user_filte
         Formatted string with active connection information
     """
     try:
-        await ensure_min_supported_version(database=database_name)
-        query = """
+        version = await ensure_min_supported_version(database=database_name)
+        query = f"""
         SELECT
             id as process_id,
             user,
@@ -197,7 +198,7 @@ async def get_active_connections(database_name: Optional[str] = None, user_filte
             time as duration_sec,
             state,
             SUBSTRING(info, 1, 100) as query_snippet
-        FROM performance_schema.processlist
+        FROM {processlist_source(version)}
         WHERE command != 'Sleep' OR info IS NOT NULL
         ORDER BY time DESC
         """
@@ -1117,8 +1118,8 @@ async def get_connection_info(database_name: Optional[str] = None) -> str:
         Formatted string with connection information
     """
     try:
-        await ensure_min_supported_version(database=database_name)
-        query = """
+        version = await ensure_min_supported_version(database=database_name)
+        query = f"""
         SELECT
             id as connection_id,
             user,
@@ -1128,7 +1129,7 @@ async def get_connection_info(database_name: Optional[str] = None) -> str:
             time as duration_sec,
             state,
             SUBSTRING(COALESCE(info, ''), 1, 100) as current_query
-        FROM performance_schema.processlist
+        FROM {processlist_source(version)}
         WHERE user != 'system user' AND user IS NOT NULL
         ORDER BY time DESC, id
         """

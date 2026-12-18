@@ -38,11 +38,7 @@ class MySQLVersion:
 
     @property
     def is_supported(self) -> bool:
-        """Check if this version meets the project's minimum supported version.
-
-        The project requires `performance_schema.processlist`, which was
-        introduced in MySQL 5.7.9. Releases prior to 5.7.9 are not supported.
-        """
+        """Check the minimum version supported by this project."""
         return self >= MIN_SUPPORTED_VERSION
 
     @property
@@ -56,9 +52,14 @@ class MySQLVersion:
         return self.major >= 8
 
 
-# Minimum MySQL version supported by this project. The codebase relies on
-# `performance_schema.processlist`, which was introduced in MySQL 5.7.9
-# (see MySQL 5.7.9 release notes). Connecting to an older server will fail.
+def processlist_source(version: MySQLVersion) -> str:
+    """Choose a process list available on this release."""
+    minimum = MySQLVersion(5, 7, 39) if version.major == 5 else MySQLVersion(8, 0, 22)
+    if version >= minimum:
+        return "performance_schema.processlist"
+    return "information_schema.processlist"
+
+
 MIN_SUPPORTED_VERSION = MySQLVersion(5, 7, 9)
 
 
@@ -88,8 +89,7 @@ async def ensure_min_supported_version(database: str = None) -> MySQLVersion:
     if not version.is_supported:
         raise UnsupportedMySQLVersionError(
             f"MySQL {version} is not supported. This project requires "
-            f"MySQL {MIN_SUPPORTED_VERSION} or newer because it depends on "
-            "`performance_schema.processlist` (introduced in 5.7.9)."
+            f"MySQL {MIN_SUPPORTED_VERSION} or newer."
         )
     return version
 
@@ -121,9 +121,7 @@ async def get_mysql_version(database: str = None) -> Optional[MySQLVersion]:
     if not version.is_supported:
         logger.error(
             "Detected MySQL %s is below the minimum supported version %s. "
-            "Tools that depend on performance_schema.processlist "
-            "(get_active_connections, get_connection_info, get_lock_monitoring) "
-            "will fail on this server.",
+            "Version-gated tools will fail on this server.",
             version,
             MIN_SUPPORTED_VERSION,
         )

@@ -5,6 +5,7 @@ import pytest
 
 from mcp_mysql_ops.version_compat import (
     MySQLVersion,
+    processlist_source,
     get_lock_waits_query,
     get_slow_queries_query,
     get_table_io_stats_query,
@@ -159,3 +160,15 @@ class TestTableIoStatsQuery:
         v = MySQLVersion(5, 4, 0)
         with pytest.raises(Exception, match="Performance Schema"):
             await _mock_version_call(get_table_io_stats_query, v)
+
+
+@pytest.mark.parametrize("version,expected", [
+    ((5, 7, 9), "information_schema"),
+    ((5, 7, 38), "information_schema"),
+    ((5, 7, 39), "performance_schema"),
+    ((8, 0, 21), "information_schema"),
+    ((8, 0, 22), "performance_schema"),
+    ((8, 4, 0), "performance_schema"),
+])
+def test_processlist_source(version, expected):
+    assert processlist_source(MySQLVersion(*version)) == expected + ".processlist"
