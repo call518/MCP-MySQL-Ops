@@ -475,3 +475,11 @@ class TestThroughProxySQL:
 
         for _ in range(8):
             assert _read_only_of_new_client(proxysql_port) == 0
+
+
+async def test_index_observations(setup_env):
+    result = await get_index_usage_stats("testdb", limit=100)
+    assert "count_fetch" in result and "PRIMARY" in result
+    assert "efficient" not in result
+    metadata = await get_index_usage_stats("testdb", include_usage=False)
+    assert "PRIMARY" in metadata and "count_fetch" not in metadata

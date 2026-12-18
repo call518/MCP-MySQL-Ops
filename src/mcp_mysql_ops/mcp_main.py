@@ -1015,27 +1015,14 @@ async def get_database_size_info(database_name: Optional[str] = None) -> str:
 
 
 @mcp.tool()
-async def get_index_usage_stats(database_name: Optional[str] = None, limit: int = 20) -> str:
-    """
-    [Tool Purpose]: Get index usage statistics and efficiency analysis
-    
-    [Exact Functionality]:
-    - Show index information with cardinality and selectivity
-    - Display index types and usage patterns
-    - Identify potentially unused or inefficient indexes
-    - Order by cardinality and selectivity metrics
-    
-    [Required Use Cases]:
-    - When user requests "index stats", "index analysis", "index optimization"
-    - When optimizing query performance
-    - When identifying redundant indexes
-    
-    Args:
-        database_name: Database name to analyze (uses current database if omitted)
-        limit: Maximum number of indexes to return (default: 20)
-    
-    Returns:
-        Formatted string with index usage statistics
+async def get_index_usage_stats(
+    database_name: Optional[str] = None, limit: int = 20, include_usage: bool = True
+) -> str:
+    """List index columns by estimated cardinality for one database.
+
+    Cumulative fetch counts and wait seconds repeat per index column. Never
+    sum across columns. Disable include_usage for metadata only. NULL means
+    unavailable. Selectivity alone cannot establish efficiency.
     """
     try:
         # Use current database if not specified
@@ -1049,47 +1036,40 @@ async def get_index_usage_stats(database_name: Optional[str] = None, limit: int 
                 return f"No database specified and no current database selected.\n\nTo get index statistics, please specify a database name.\n\n{db_list}"
         
         query = """
-        SELECT 
-            table_name,
-            index_name,
-            column_name,
-            seq_in_index,
-            cardinality,
-            index_type,
-            non_unique,
-            CASE 
-                WHEN cardinality = 0 THEN 0
-                ELSE ROUND((cardinality / (SELECT table_rows FROM information_schema.tables t WHERE t.table_schema = s.table_schema AND t.table_name = s.table_name)) * 100, 2)
-            END as selectivity_pct,
-            CASE 
-                WHEN non_unique = 0 THEN 'UNIQUE'
-                WHEN index_name = 'PRIMARY' THEN 'PRIMARY'
-                ELSE 'INDEX'
-            END as index_category
+        SELECT s.table_name, s.index_name, s.column_name, s.seq_in_index,
+               s.cardinality, s.index_type, s.non_unique,
+               ROUND(100 * s.cardinality / NULLIF(t.table_rows, 0), 2)
+                   AS selectivity_pct,
+               CASE WHEN s.index_name = 'PRIMARY' THEN 'PRIMARY'
+                    WHEN s.non_unique = 0 THEN 'UNIQUE'
+                    ELSE 'INDEX' END AS index_category
+        {fields}
         FROM information_schema.statistics s
-        WHERE table_schema = %s
-        ORDER BY cardinality DESC, table_name, index_name, seq_in_index
+        JOIN information_schema.tables t USING (table_schema, table_name)
+        {usage_join}
+        WHERE s.table_schema = %s
+        ORDER BY s.cardinality DESC, s.table_name, s.index_name, s.seq_in_index
         LIMIT %s
         """
-        
-        result = await execute_query(query, [database_name, limit], database=database_name)
-        
-        if not result:
-            return f"No index statistics found for database '{database_name}'"
-        
-        # Format the results
-        for row in result:
-            # Add recommendations based on selectivity
-            selectivity = row.get('selectivity_pct', 0) or 0
-            if selectivity < 1:
-                row['recommendation'] = 'Low selectivity - consider reviewing'
-            elif selectivity > 90:
-                row['recommendation'] = 'High selectivity - efficient'
-            else:
-                row['recommendation'] = 'Normal selectivity'
-            
-        return format_table_data(result, f"Top {limit} Index Statistics for '{database_name}' Database")
-        
+        params = [database_name, limit]
+        title = f"Top {limit} index columns for {database_name}"
+        if include_usage:
+            sql = query.format(
+                fields=", u.count_fetch, u.sum_timer_wait / 1e12 AS wait_sec",
+                usage_join="""
+                LEFT JOIN performance_schema.table_io_waits_summary_by_index_usage u
+                  ON u.object_schema = s.table_schema AND u.object_name = s.table_name
+                 AND u.index_name = s.index_name AND @@performance_schema = 1""",
+            )
+            try:
+                rows = await execute_query(sql, params, database=database_name)
+                return format_table_data(rows, title)
+            except Exception as exc:
+                title += f" (metadata only, usage unavailable: {exc})"
+        sql = query.format(fields="", usage_join="")
+        rows = await execute_query(sql, params, database=database_name)
+        return title + "\n" + format_table_data(rows)
+
     except Exception as e:
         logger.error(f"Failed to get index usage stats: {e}")
         return f"Error retrieving index usage stats: {e}"
