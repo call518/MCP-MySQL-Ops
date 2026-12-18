@@ -1435,6 +1435,22 @@ async def get_buffer_pool_stats(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_innodb_metrics(limit: RowLimit = 20) -> str:
+    """Show InnoDB log, purge, undo, checkpoint and buffer metrics, including collection status."""
+    return await _report(
+        "innodb metrics",
+        """
+        SELECT name, subsystem, count, count_reset, time_enabled, time_reset, status
+        FROM information_schema.innodb_metrics
+        WHERE subsystem IN ('log', 'purge', 'transaction', 'buffer')
+           OR name REGEXP 'undo|checkpoint|history_len|redo'
+        ORDER BY status = 'enabled' DESC, name
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
