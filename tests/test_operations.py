@@ -112,3 +112,9 @@ async def test_backup_readiness(setup_env):
     result = await call("get_backup_readiness")
     assert result and not result.startswith("Error retrieving"), result
     assert "log_bin" in result, result
+
+
+async def test_error_log(setup_env):
+    result = await call("get_error_log")
+    assert result and not result.startswith("Error retrieving"), result
+    assert ("Requires" if setup_env[0] == 5 else "Server error log") in result, result

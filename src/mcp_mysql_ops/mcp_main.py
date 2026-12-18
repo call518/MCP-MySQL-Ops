@@ -1597,6 +1597,20 @@ async def get_backup_readiness() -> str:
     )
 
 
+@mcp.tool()
+async def get_error_log(include_message: bool = False, limit: RowLimit = 20) -> str:
+    """Show recent Performance Schema error log entries on MySQL 8.0.22+. Opt in to potentially sensitive message text."""
+    if await ensure_min_supported_version() < MySQLVersion(8, 0, 22):
+        return "Requires MySQL 8.0.22+ for performance_schema.error_log"
+    fields = ", data" if include_message else ""
+    return await _report(
+        "Server error log",
+        f"SELECT logged, thread_id, prio, error_code, subsystem{fields} "
+        "FROM performance_schema.error_log ORDER BY logged DESC",
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
