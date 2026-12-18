@@ -167,3 +167,11 @@ async def test_stored_objects(setup_env):
     result = await call("get_stored_objects", database_name="testdb", include_body=True)
     assert result and not result.startswith("Error retrieving"), result
     assert "Stored objects" in result, result
+
+
+async def test_user_privileges(setup_env):
+    result = await call("get_user_privileges")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "GRANT" in result, result
+    with pytest.raises(ValueError):
+        await call("get_user_privileges", user="missing_host")

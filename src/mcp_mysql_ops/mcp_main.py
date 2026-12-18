@@ -1759,6 +1759,29 @@ async def get_stored_objects(
     )
 
 
+@mcp.tool()
+async def get_user_privileges(
+    user: str | None = None,
+    host: str | None = None,
+    role: str | None = None,
+    role_host: str | None = None,
+) -> str:
+    """Show direct grants and assigned roles for the current or specified account. Supply one granted role and its host to expand inherited privileges on MySQL 8+."""
+    if (user is None) != (host is None) or (role is None) != (role_host is None):
+        raise ValueError("Provide both account name and host for each user or role")
+    sql = "SHOW GRANTS FOR CURRENT_USER"
+    params = []
+    if user is not None:
+        sql = "SHOW GRANTS FOR %s@%s"
+        params = [user, host]
+    if role is not None:
+        if await ensure_min_supported_version() < 8:
+            return "Role expansion requires MySQL 8+"
+        sql += " USING %s@%s"
+        params.extend([role, role_host])
+    return await _report("Account grants", sql, params)
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
