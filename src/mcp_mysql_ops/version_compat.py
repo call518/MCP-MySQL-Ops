@@ -216,44 +216,30 @@ async def get_lock_waits_query(database: str = None) -> str:
         raise Exception("Performance Schema not available")
     
     if version.has_data_locks_table:
-        # MySQL 8.0+ with data_locks table
         base_query = """
-        SELECT 
-            dl.object_schema as schema_name,
-            dl.object_name as table_name,
-            dl.lock_type,
-            dl.lock_mode,
-            dl.lock_status,
-            dl.lock_data,
-            p.user,
-            p.host,
-            p.db,
-            p.command,
-            p.time,
-            p.state,
-            SUBSTRING(p.info, 1, 100) as query_snippet
+        SELECT dl.object_schema AS schema_name, dl.object_name AS table_name,
+               dl.lock_type, dl.lock_mode, dl.lock_status,
+               dl.engine_transaction_id AS trx_id, t.processlist_id AS connection_id,
+               t.processlist_user AS user, t.processlist_host AS host,
+               t.processlist_db AS db, t.processlist_command AS command,
+               t.processlist_time AS time, t.processlist_state AS state,
+               LEFT(t.processlist_info, 100) AS query_snippet
         FROM performance_schema.data_locks dl
-        LEFT JOIN performance_schema.processlist p ON dl.thread_id = p.id
-        WHERE dl.lock_status = 'GRANTED'
-        ORDER BY dl.thread_id, dl.object_schema, dl.object_name
+        LEFT JOIN performance_schema.threads t ON t.thread_id = dl.thread_id
         """
-    else:
-        # MySQL 5.7 with innodb_locks table
-        base_query = """
-        SELECT 
-            'N/A' as schema_name,
-            'N/A' as table_name,
-            'N/A' as lock_type,
-            'N/A' as lock_mode,
-            'Legacy MySQL' as lock_status,
-            'Use MySQL 8.0+ for detailed lock information' as lock_data,
-            'N/A' as user,
-            'N/A' as host,
-            'N/A' as db,
-            'N/A' as command,
-            0 as time,
-            'N/A' as state,
-            'Lock monitoring requires MySQL 8.0+' as query_snippet
+        if database:
+            base_query += " WHERE dl.object_schema = %s"
+        return base_query + " ORDER BY dl.lock_status DESC, dl.thread_id"
+    base_query = """
+        SELECT l.lock_table AS qualified_table, l.lock_type, l.lock_mode,
+               l.lock_trx_id AS trx_id, t.trx_mysql_thread_id AS connection_id,
+               IF(l.lock_id = t.trx_requested_lock_id, 'WAITING', 'GRANTED')
+                   AS lock_status, LEFT(t.trx_query, 100) AS query_snippet
+        FROM information_schema.innodb_locks l
+        LEFT JOIN information_schema.innodb_trx t ON t.trx_id = l.lock_trx_id
+    """
+    if database:
+        base_query += """
+        WHERE LOCATE(CONCAT('`', REPLACE(%s, '`', '``'), '`.'), l.lock_table) = 1
         """
-    
-    return base_query
+    return base_query + " ORDER BY lock_status DESC, l.lock_trx_id"

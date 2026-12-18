@@ -105,19 +105,19 @@ class TestLockWaitsQuery:
         v = MySQLVersion(8, 0, 35)
         query = await _mock_version_call(get_lock_waits_query, v)
         assert "performance_schema.data_locks" in query
-        assert "lock_status = 'GRANTED'" in query
+        assert "GRANTED" not in query
+        assert "t.thread_id = dl.thread_id" in query
 
     async def test_mysql84_uses_data_locks(self):
         v = MySQLVersion(8, 4, 0)
         query = await _mock_version_call(get_lock_waits_query, v)
         assert "performance_schema.data_locks" in query
 
-    async def test_mysql57_falls_back_to_legacy_message(self):
+    async def test_mysql57_reads_contended_locks(self):
         v = MySQLVersion(5, 7, 30)
         query = await _mock_version_call(get_lock_waits_query, v)
-        # Pre-8.0 path: returns a stub SELECT noting MySQL 8.0+ is required
         assert "performance_schema.data_locks" not in query
-        assert "Legacy MySQL" in query or "8.0" in query
+        assert "information_schema.innodb_locks" in query
 
     async def test_no_perf_schema_raises(self):
         v = MySQLVersion(5, 4, 0)  # no performance_schema (< 5.5)

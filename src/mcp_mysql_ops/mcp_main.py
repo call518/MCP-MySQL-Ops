@@ -1269,37 +1269,18 @@ async def get_table_io_stats(database_name: Optional[str] = None, limit: int = 2
 
 @mcp.tool()
 async def get_lock_monitoring(database_name: Optional[str] = None) -> str:
-    """
-    [Tool Purpose]: Monitor current locks in MySQL
-    
-    [Exact Functionality]:
-    - Show current lock information from Performance Schema
-    - Display lock types, modes, and status
-    - Show which sessions are holding or waiting for locks
-    - Include query information for lock holders
-    
-    [Required Use Cases]:
-    - When user requests "lock monitoring", "deadlock check", "blocked sessions"
-    - When diagnosing locking issues
-    - When checking for lock contention
-    
-    Args:
-        database_name: Database name to connect to (uses default if omitted)
-    
-    Returns:
-        Formatted string with lock monitoring information
+    """List granted and waiting data locks, optionally filtered by object schema.
+
+    MySQL 5.7 reports only locks involved in contention. Use get_lock_waits
+    for blocking relationships. Connection time describes the session state.
     """
     try:
-        # Check if Performance Schema is enabled
-        if not await check_performance_schema_enabled():
-            return "Performance Schema is not enabled. Cannot retrieve lock information."
-        
         query = await get_lock_waits_query(database=database_name)
-        
-        result = await execute_query(query, database=database_name)
-        
+        params = [database_name] if database_name else []
+        result = await execute_query(query, params, database=database_name)
+
         if not result:
-            return "No active locks found"
+            return "No visible locks (5.7 reports contention only)"
         
         # Format the results for better readability
         for row in result:
@@ -1307,7 +1288,7 @@ async def get_lock_monitoring(database_name: Optional[str] = None) -> str:
             if row.get('time'):
                 row['duration'] = format_duration(row['time'])
         
-        return format_table_data(result, "Current Lock Information")
+        return format_table_data(result, "Current locks (5.7 reports contention only)")
         
     except Exception as e:
         logger.error(f"Failed to get lock monitoring: {e}")

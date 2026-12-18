@@ -177,13 +177,12 @@ class TestVersionGatedTools:
     """Tools whose SQL/output depends on MySQL version."""
 
     async def test_get_lock_monitoring(self, setup_env):
-        """8.0+ uses performance_schema.data_locks; 5.7 returns legacy notice."""
+        """8.0+ uses performance_schema.data_locks; 5.7 reads contended locks."""
         major, _, _ = setup_env
         result = await get_lock_monitoring()
         assert_tool_result(result, "get_lock_monitoring")
         if major < 8:
-            # Pre-8.0 returns a stub indicating MySQL 8.0+ is required
-            assert "8.0" in result or "Legacy" in result or "no active" in result.lower()
+            assert "5.7 reports contention only" in result
 
 
 # ============================================================================
