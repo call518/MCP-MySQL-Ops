@@ -16,7 +16,7 @@ import argparse
 import logging
 import os
 import sys
-from typing import Any, Optional, List
+from typing import Any, Literal, Optional, List
 from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
 from .functions import (
@@ -802,7 +802,11 @@ async def get_user_list(database_name: Optional[str] = None) -> str:
 
 
 @mcp.tool()
-async def get_server_status(database_name: Optional[str] = None, search_term: Optional[str] = None) -> str:
+async def get_server_status(
+    database_name: Optional[str] = None,
+    search_term: Optional[str] = None,
+    scope: Literal["global", "session"] = "global",
+) -> str:
     """
     [Tool Purpose]: Get MySQL server status variables and performance counters
     
@@ -819,13 +823,14 @@ async def get_server_status(database_name: Optional[str] = None, search_term: Op
     
     Args:
         database_name: Database name to connect to (uses default if omitted)
+        scope: Server totals or the new monitoring connection only.
         search_term: Filter status variables by name containing this term
     
     Returns:
         Formatted string with server status information
     """
     try:
-        query = "SHOW STATUS"
+        query = "SHOW SESSION STATUS" if scope == "session" else "SHOW GLOBAL STATUS"
         params = []
 
         if search_term:
@@ -843,13 +848,13 @@ async def get_server_status(database_name: Optional[str] = None, search_term: Op
         for row in result:
             # Handle different column name formats
             var_name = row.get('Variable_name') or row.get('variable_name')
-            var_value = row.get('Value') or row.get('variable_value')
+            var_value = row.get('Value', row.get('variable_value'))
             formatted_result.append({
                 'variable_name': var_name,
                 'value': var_value
             })
         
-        title = f"MySQL Server Status"
+        title = f"MySQL Server Status ({scope})"
         if search_term:
             title += f" (filtered by '{search_term}')"
             
