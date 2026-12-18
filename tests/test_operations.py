@@ -106,3 +106,9 @@ async def test_binary_logs(setup_env):
     result = await call("get_binary_logs")
     assert result and not result.startswith("Error retrieving"), result
     assert "log_bin" in result, result
+
+
+async def test_backup_readiness(setup_env):
+    result = await call("get_backup_readiness")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "log_bin" in result, result

@@ -1584,6 +1584,19 @@ async def get_binary_logs(limit: RowLimit = 20) -> str:
     return "\n".join([output, status, format_table_data(files[-limit:], title)])
 
 
+@mcp.tool()
+async def get_backup_readiness() -> str:
+    """Inspect durability and point-in-time recovery settings. Backup success, coverage and restorability require external evidence."""
+    return await _report(
+        "Recovery prerequisites only",
+        """SHOW GLOBAL VARIABLES WHERE Variable_name IN (
+            'log_bin', 'binlog_format', 'binlog_row_image', 'sync_binlog',
+            'binlog_expire_logs_seconds', 'expire_logs_days', 'gtid_mode',
+            'innodb_flush_log_at_trx_commit', 'binlog_expire_logs_auto_purge'
+        )""",
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
