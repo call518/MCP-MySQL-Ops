@@ -1696,6 +1696,21 @@ async def get_full_table_scans(by_table: bool = False, limit: RowLimit = 20) -> 
     )
 
 
+@mcp.tool()
+async def get_statement_errors(limit: RowLimit = 20) -> str:
+    """Rank statement digests with cumulative errors or warnings."""
+    return await _report(
+        "statement errors",
+        """
+        SELECT schema_name, digest_text, count_star, sum_errors, sum_warnings, last_seen
+        FROM performance_schema.events_statements_summary_by_digest
+        WHERE sum_errors > 0 OR sum_warnings > 0
+        ORDER BY sum_errors DESC, sum_warnings DESC
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

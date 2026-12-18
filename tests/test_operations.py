@@ -149,3 +149,9 @@ async def test_full_table_scans(setup_env):
     assert result and not result.startswith("Error retrieving"), result
     assert "scan indicators" in result, result
     assert "Table fetches" in await call("get_full_table_scans", by_table=True)
+
+
+async def test_statement_errors(setup_env):
+    result = await call("get_statement_errors")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "statement errors" in result, result
