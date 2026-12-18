@@ -16,7 +16,9 @@ import argparse
 import logging
 import os
 import sys
-from typing import Any, Literal, Optional, List
+from typing import Annotated, Any, Literal, Optional, List
+
+from pydantic import Field
 from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
 from .functions import (
@@ -1336,6 +1338,28 @@ async def get_current_database_info(database_name: Optional[str] = None) -> str:
     except Exception as e:
         logger.error(f"Failed to get current database info: {e}")
         return f"Error retrieving database info: {e}"
+
+
+RowLimit = Annotated[int, Field(ge=1, le=500)]
+
+
+async def _report(
+    title: str,
+    sql: str,
+    params: list | None = None,
+    limit: int | None = None,
+) -> str:
+    """Bound SELECT results and explicitly identify truncated output."""
+    if limit is not None:
+        if not 1 <= limit <= 500:
+            raise ValueError("limit must be between 1 and 500")
+        sql += " LIMIT %s"
+        params = [*(params or []), limit + 1]
+    rows = await execute_query(sql, params)
+    if limit is not None and len(rows) > limit:
+        title += f" (truncated to {limit} rows)"
+        rows = rows[:limit]
+    return format_table_data(rows, title)
 
 
 def main(argv: Optional[List[str]] = None):

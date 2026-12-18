@@ -1,0 +1,24 @@
+"""Tests for operational diagnostics."""
+from unittest.mock import AsyncMock
+
+import pytest
+
+from mcp_mysql_ops import mcp_main as server
+
+
+async def test_report_limit(monkeypatch):
+    query = AsyncMock(return_value=[{"id": 1}, {"id": 2}])
+    monkeypatch.setattr(server, "execute_query", query)
+    result = await server._report("Rows", "SELECT id FROM t", limit=1)
+    assert "truncated" in result and "id: 2" not in result
+    query.assert_awaited_once_with("SELECT id FROM t LIMIT %s", [2])
+    with pytest.raises(ValueError):
+        await server._report("Rows", "SELECT id FROM t", limit=0)
+    query.side_effect = RuntimeError("denied")
+    with pytest.raises(RuntimeError, match="denied"):
+        await server._report("Rows", "SELECT id FROM t")
+
+
+async def call(name, **kwargs):
+    tool = getattr(server, name)
+    return await getattr(tool, "fn", tool)(**kwargs)
