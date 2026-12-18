@@ -1855,6 +1855,26 @@ async def get_server_health() -> str:
     )
 
 
+@mcp.tool()
+async def get_statement_cpu(limit: RowLimit = 20) -> str:
+    """Rank cumulative CPU seconds by digest on MySQL 8.0.28+ when statement CPU collection is enabled."""
+    if await ensure_min_supported_version() < MySQLVersion(8, 0, 28):
+        return "Statement CPU requires MySQL 8.0.28+"
+    consumer = await execute_single_query(
+        "SELECT enabled FROM performance_schema.setup_consumers "
+        "WHERE name = 'events_statements_cpu'"
+    )
+    if not consumer or consumer["enabled"] != "YES":
+        return "Statement CPU not collected by events_statements_cpu"
+    return await _report(
+        "Statement CPU",
+        """SELECT schema_name, digest_text, count_star, sum_cpu_time / 1e12 AS cpu_sec
+           FROM performance_schema.events_statements_summary_by_digest
+           ORDER BY sum_cpu_time DESC""",
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

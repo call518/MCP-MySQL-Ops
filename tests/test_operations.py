@@ -193,3 +193,9 @@ async def test_server_health(setup_env):
     result = await call("get_server_health")
     assert result and not result.startswith("Error retrieving"), result
     assert "connection_pct" in result, result
+
+
+async def test_statement_cpu(setup_env):
+    result = await call("get_statement_cpu")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "Statement CPU" in result, result
