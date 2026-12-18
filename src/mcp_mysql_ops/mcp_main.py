@@ -1641,6 +1641,22 @@ async def get_tablespace_info(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_unused_indexes(limit: RowLimit = 20) -> str:
+    """List secondary indexes with zero observed fetches. Check uptime and instrumentation before review. Zero is never proof of redundancy."""
+    return await _report(
+        "unused indexes",
+        """
+        SELECT object_schema, object_name, index_name, count_fetch, count_write
+        FROM performance_schema.table_io_waits_summary_by_index_usage
+        WHERE index_name IS NOT NULL AND index_name <> 'PRIMARY' AND count_fetch = 0
+          AND object_schema NOT IN ('mysql','sys','performance_schema','information_schema')
+        ORDER BY object_schema, object_name, index_name
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

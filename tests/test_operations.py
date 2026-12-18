@@ -130,3 +130,9 @@ async def test_tablespace_info(setup_env):
     result = await call("get_tablespace_info")
     assert result and not result.startswith("Error retrieving"), result
     assert "allocated_size" in result, result
+
+
+async def test_unused_indexes(setup_env):
+    result = await call("get_unused_indexes")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "unused indexes" in result, result
