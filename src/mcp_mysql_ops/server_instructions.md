@@ -18,6 +18,7 @@ Numbers
 - Table rows and data/index sizes come from information_schema and are estimates for InnoDB, not exact counts or on-disk file sizes.
 - Performance Schema counters (statement digests, table I/O, wait times) are cumulative since server start or the last reset, not current rates. get_server_status defaults to global scope. Session values describe a new connection. Distinguish counters from gauges such as Threads_connected. Only report measured rates over a stated interval.
 - Label each number as estimated, cumulative, current, or configured. Never present a configured limit as measured usage. If a value is not collected, say "not collected"; never estimate it.
+- Recent event histories are finite and may include monitoring traffic. Distinguish Performance Schema thread IDs from connection IDs. A progress estimate does not confirm completion.
 - Zero observations do not prove inactivity. Never infer backup success, recoverability or host disk space from database settings.
 
 Large results

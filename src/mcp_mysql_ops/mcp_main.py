@@ -1809,22 +1809,177 @@ async def get_security_audit(limit: RowLimit = 20) -> str:
     )
 
 
+async def _event_report(
+    title: str,
+    consumer: str,
+    sql: str,
+    params: list,
+    limit: int,
+) -> str:
+    """Check the consumer hierarchy before reporting a bounded event sample."""
+    current = consumer.replace("_history_long", "_current")
+    required = {"global_instrumentation", "thread_instrumentation", current, consumer}
+    rows = await execute_query(
+        "SELECT name, enabled FROM performance_schema.setup_consumers"
+    )
+    if not rows:
+        return "Performance Schema consumers unavailable. Check performance_schema."
+    enabled = {row["name"] for row in rows if row["enabled"] == "YES"}
+    missing = sorted(required - enabled)
+    if missing:
+        return "Collection disabled or unavailable: " + ", ".join(missing)
+    return await _report(title, sql, params, limit)
+
+
+@mcp.tool()
+async def get_statement_history(
+    thread_id: int | None = None,
+    database_name: str | None = None,
+    include_sql: bool = False,
+    limit: RowLimit = 20,
+) -> str:
+    """List completed SQL statements by end time from global history.
+
+    Filter by Performance Schema thread ID or default schema. Use thread_id
+    and event_id together to inspect stages. Raw SQL can expose literals.
+    """
+    raw = ", sql_text" if include_sql else ""
+    return await _event_report(
+        "Statement history",
+        "events_statements_history_long",
+        f"""SELECT thread_id, event_id, current_schema, event_name, digest_text,
+                   timer_wait / 1e12 AS duration_sec, rows_examined, rows_sent,
+                   rows_affected, errors, warnings, mysql_errno{raw}
+            FROM performance_schema.events_statements_history_long
+            WHERE event_name LIKE 'statement/sql/%%'
+              AND (%s IS NULL OR thread_id = %s)
+              AND (%s IS NULL OR current_schema = %s)
+            ORDER BY timer_end DESC, thread_id, event_id DESC""",
+        [thread_id, thread_id, database_name, database_name],
+        limit,
+    )
+
+
+@mcp.tool()
+async def get_transaction_history(
+    thread_id: int | None = None, limit: RowLimit = 20
+) -> str:
+    """List recently completed transactions, optionally by Performance Schema thread ID."""
+    return await _event_report(
+        "Transaction history",
+        "events_transactions_history_long",
+        """SELECT thread_id, event_id, state, access_mode, isolation_level,
+                  autocommit, timer_wait / 1e12 AS duration_sec
+           FROM performance_schema.events_transactions_history_long
+           WHERE %s IS NULL OR thread_id = %s
+           ORDER BY timer_end DESC, thread_id, event_id DESC""",
+        [thread_id, thread_id],
+        limit,
+    )
+
+
+@mcp.tool()
+async def get_wait_history(
+    thread_id: int | None = None, limit: RowLimit = 20
+) -> str:
+    """List recently completed non-idle waits, optionally by Performance Schema thread ID."""
+    return await _event_report(
+        "Wait history",
+        "events_waits_history_long",
+        """SELECT thread_id, event_id, event_name, operation, object_schema,
+                  object_name, index_name, nesting_event_id, nesting_event_type,
+                  timer_wait / 1e12 AS wait_sec
+           FROM performance_schema.events_waits_history_long
+           WHERE event_name <> 'idle' AND (%s IS NULL OR thread_id = %s)
+           ORDER BY timer_end DESC, thread_id, event_id DESC""",
+        [thread_id, thread_id],
+        limit,
+    )
+
+
+@mcp.tool()
+async def get_statement_stages(
+    thread_id: int | None = None,
+    statement_event_id: int | None = None,
+    limit: RowLimit = 20,
+) -> str:
+    """List recent completed statement stages, newest first.
+
+    For one statement, supply its Performance Schema thread_id and event_id
+    as statement_event_id. The stage history may already have rolled over.
+    """
+    if statement_event_id is not None and thread_id is None:
+        raise ValueError("statement_event_id requires a Performance Schema thread_id")
+    return await _event_report(
+        "Statement stages",
+        "events_stages_history_long",
+        """SELECT thread_id, nesting_event_id AS statement_event_id, event_id,
+                  event_name, timer_wait / 1e12 AS duration_sec,
+                  work_completed, work_estimated
+           FROM performance_schema.events_stages_history_long
+           WHERE nesting_event_type = 'STATEMENT'
+             AND (%s IS NULL OR thread_id = %s)
+             AND (%s IS NULL OR nesting_event_id = %s)
+           ORDER BY timer_end DESC, thread_id, event_id DESC""",
+        [thread_id, thread_id, statement_event_id, statement_event_id],
+        limit,
+    )
+
+
+@mcp.tool()
+async def get_ddl_progress(limit: RowLimit = 20) -> str:
+    """Show live InnoDB ALTER TABLE stages with estimated work progress.
+
+    Only instrumented stages are visible. The estimate can change during
+    execution. NULL means no usable estimate. No completion time is inferred.
+    """
+    return await _event_report(
+        "InnoDB ALTER TABLE progress",
+        "events_stages_current",
+        """SELECT s.thread_id, t.processlist_id AS connection_id,
+                  s.nesting_event_id AS statement_event_id, s.event_name,
+                  s.work_completed, s.work_estimated,
+                  ROUND(100.0 * s.work_completed / NULLIF(s.work_estimated, 0), 2)
+                      AS estimated_pct
+           FROM performance_schema.events_stages_current s
+           LEFT JOIN performance_schema.threads t ON t.thread_id = s.thread_id
+           WHERE s.end_event_id IS NULL
+             AND s.event_name LIKE 'stage/innodb/alter table%%'
+           ORDER BY s.thread_id""",
+        [],
+        limit,
+    )
+
+
 @mcp.tool()
 async def get_monitoring_capabilities() -> str:
-    """Inspect visible diagnostic sources, consumers and instrumentation. Visibility does not establish all required privileges."""
+    """Inspect visible sources, logging, consumers and instrumentation by family.
+
+    Counts of timed instruments include only enabled ones. Visibility alone
+    does not establish privileges for all tools.
+    """
     version = await ensure_min_supported_version()
     config = await _report(
         f"MySQL {version}, process list: {processlist_source(version)}",
-        "SELECT @@performance_schema AS performance_schema, CURRENT_USER() AS account",
+        """SELECT @@performance_schema AS performance_schema, CURRENT_USER() AS account,
+                  @@global.slow_query_log AS slow_query_log,
+                  @@global.log_output AS log_output,
+                  @@global.long_query_time AS long_query_time,
+                  @@global.min_examined_row_limit AS min_examined_row_limit""",
     )
     consumers = await _report(
         "Consumers", "SELECT name, enabled FROM performance_schema.setup_consumers"
     )
     instruments = await _report(
         "Instrumentation",
-        """SELECT SUBSTRING_INDEX(name, '/', 1) AS family, COUNT(*) AS total,
-                  SUM(enabled = 'YES') AS enabled_count, SUM(timed = 'YES') AS timed_count
-           FROM performance_schema.setup_instruments GROUP BY family""",
+        """SELECT CASE WHEN name LIKE 'wait/synch/%'
+                       THEN SUBSTRING_INDEX(name, '/', 3)
+                       WHEN name LIKE 'stage/%' OR name LIKE 'wait/%'
+                       THEN SUBSTRING_INDEX(name, '/', 2)
+                       ELSE SUBSTRING_INDEX(name, '/', 1) END AS family,
+                  COUNT(*) AS total, SUM(enabled = 'YES') AS enabled_count,
+                  SUM(enabled = 'YES' AND timed = 'YES') AS timed_count
+           FROM performance_schema.setup_instruments GROUP BY family ORDER BY family""",
     )
     sources = await _report(
         "Visible sources",
@@ -1832,6 +1987,9 @@ async def get_monitoring_capabilities() -> str:
            WHERE table_schema IN ('sys', 'performance_schema', 'information_schema')
            AND table_name IN ('error_log', 'innodb_lock_waits', 'data_locks',
            'metadata_locks', 'schema_redundant_indexes', 'innodb_trx',
+           'events_stages_current', 'events_stages_history_long',
+           'events_statements_history_long', 'events_waits_history_long',
+           'events_transactions_history_long',
            'replication_group_members', 'events_statements_summary_by_digest',
            'table_io_waits_summary_by_index_usage', 'processlist')""",
     )

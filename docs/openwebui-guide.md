@@ -1,6 +1,6 @@
 # OpenWebUI with Docker Compose
 
-[Back to README](../README.md)
+[Back to README](../README.md) · [한국어](openwebui-guide.ko.md)
 
 ## Components and connection paths
 
@@ -52,6 +52,7 @@ docker compose ps
 ```
 
 The default Compose stack retains its test MySQL and initialization services.
+See the [shared settings and observed results](configuration.md#mysql-compatibility).
 Use the custom stack below for an existing MySQL server.
 
 <a id="use-an-existing-mysql-server"></a>

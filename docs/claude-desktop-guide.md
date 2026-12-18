@@ -1,6 +1,9 @@
 # Claude Desktop Guide
 
-[Back to README](../README.md)
+[Back to README](../README.md) · [한국어](claude-desktop-guide.ko.md)
+
+Choose one connection method. Check [account privileges and MySQL versions](configuration.md#mysql-compatibility)
+and try the [sample requests](usage-guide.md) after connecting.
 
 ## MCPB installation
 

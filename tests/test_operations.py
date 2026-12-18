@@ -330,3 +330,114 @@ async def test_role_expansion_binds_both_accounts(monkeypatch):
     query.assert_awaited_once_with(
         "SHOW GRANTS FOR %s@%s USING %s@%s", ["o'brien", "localhost", "reader", "%"]
     )
+
+
+@pytest.mark.parametrize("name", [
+    "get_statement_history", "get_transaction_history", "get_wait_history",
+    "get_statement_stages", "get_ddl_progress",
+])
+async def test_event_collection_disabled(monkeypatch, name):
+    query = AsyncMock(return_value=[{"name": "global_instrumentation", "enabled": "NO"}])
+    monkeypatch.setattr(server, "execute_query", query)
+    result = await call(name)
+    assert "global_instrumentation" in result and "disabled" in result
+    assert query.await_count == 1
+
+
+async def test_stage_identity_requires_thread():
+    with pytest.raises(ValueError):
+        await call("get_statement_stages", statement_event_id=10)
+
+
+async def test_instrumented_events(setup_env):
+    # One known statement produces a digest, stages, a transaction and a slow log row.
+    sample = await server.execute_single_query(
+        """SELECT t.thread_id AS tid, SLEEP(1.1) AS slept,
+                  BENCHMARK(10000, SHA2('monitoring', 256)) AS computed
+           FROM performance_schema.threads t JOIN customers c ON c.id = 1
+           WHERE t.processlist_id = CONNECTION_ID()"""
+    )
+    thread_id = sample["tid"]
+    history = await call(
+        "get_statement_history", database_name="testdb", thread_id=thread_id, limit=1
+    )
+    assert "BENCHMARK" in history.upper() and "sql_text:" not in history, history
+    assert "monitoring" not in history
+    event = await server.execute_single_query(
+        """SELECT event_id FROM performance_schema.events_statements_history_long
+           WHERE thread_id = %s AND event_name = 'statement/sql/select'
+           ORDER BY event_id DESC LIMIT 1""",
+        [thread_id],
+    )
+    stages = await call(
+        "get_statement_stages", thread_id=thread_id, statement_event_id=event["event_id"]
+    )
+    assert "stage/sql/" in stages, stages
+    assert "COMMITTED" in await call("get_transaction_history", thread_id=thread_id)
+    assert "wait/" in await call("get_wait_history")
+    assert "query_time" in await call("get_slow_log")
+    cpu = await call("get_statement_cpu", limit=1)
+    if setup_env[0] == 5:
+        assert "requires MySQL 8.0.28+" in cpu
+    else:
+        assert "cpu_sec:" in cpu and float(cpu.split("cpu_sec: ")[1]) > 0, cpu
+
+
+async def test_monitoring_details(setup_env):
+    capabilities = await call("get_monitoring_capabilities")
+    for label in ("stage/sql", "wait/synch/mutex", "wait/synch/rwlock", "long_query_time"):
+        assert label in capabilities
+    ddl = await call("get_ddl_progress")
+    assert "InnoDB ALTER TABLE progress" in ddl
+
+
+async def test_shared_monitoring_config(setup_env):
+    """Check effective server values, including the two optional startup options."""
+    major, minor, _ = setup_env
+    settings = await server.execute_single_query(
+        """SELECT VERSION() AS release_name, @@performance_schema AS ps,
+                  @@global.slow_query_log AS slow_enabled,
+                  @@global.log_output AS destinations,
+                  @@global.long_query_time AS threshold,
+                  @@global.min_examined_row_limit AS minimum_rows"""
+    )
+    assert settings["release_name"].startswith(f"{major}.{minor}.")
+    assert settings["ps"] == settings["slow_enabled"] == 1
+    assert set(settings["destinations"].split(",")) == {"FILE", "TABLE"}
+    assert settings["threshold"] == 1 and settings["minimum_rows"] == 0
+    consumers = await server.execute_query(
+        "SELECT name, enabled FROM performance_schema.setup_consumers"
+    )
+    enabled = {r["name"] for r in consumers if r["enabled"] == "YES"}
+    required = {"global_instrumentation", "thread_instrumentation", "statements_digest"}
+    assert required <= enabled
+    for family in ("statements", "transactions", "waits", "stages"):
+        for mode in ("current", "history", "history_long"):
+            assert f"events_{family}_{mode}" in enabled
+    expiry = await server.execute_single_query(
+        "SHOW GLOBAL VARIABLES LIKE 'information_schema_stats_expiry'"
+    )
+    if major == 5:
+        assert expiry is None
+        assert all(r["name"] != "events_statements_cpu" for r in consumers)
+    else:
+        assert expiry["Value"] == "0"
+        assert "events_statements_cpu" in enabled
+    for pattern in (
+        "statement/sql/%",
+        "stage/%",
+        "wait/synch/%",
+        "wait/io/%",
+        "wait/lock/%",
+        "transaction",
+        "memory/%",
+    ):
+        counts = await server.execute_single_query(
+            """SELECT COUNT(*) AS total, SUM(enabled = 'YES') AS active_count,
+                      SUM(timed = 'YES') AS timed_count
+               FROM performance_schema.setup_instruments WHERE name LIKE %s""",
+            [pattern],
+        )
+        assert counts["total"] == counts["active_count"] > 0, pattern
+        if pattern != "memory/%":
+            assert counts["timed_count"] == counts["total"], pattern

@@ -30,10 +30,11 @@ Show recent slow-query patterns.
 Check lock waits and index usage.
 ```
 
-**More requests to try:** see
-[Example queries by area](docs/usage-guide.md#example-queries-by-area) for
-exploratory analysis, performance monitoring, capacity planning, and
-administration and maintenance.
+[Examples by area](docs/usage-guide.md#example-queries-by-area) ·
+[All 54 tools](docs/usage-guide.md#tools) ·
+[Operational scenarios](docs/usage-guide.md#scenarios) ·
+[Slow queries and lock waits](docs/usage-guide.md#labs) ·
+[Interpreting results](docs/usage-guide.md#results)
 
 ## Quick Start
 
@@ -159,7 +160,7 @@ troubleshooting.
 
 ## Overview
 
-This source tree registers **49 read-only tools**. Published releases may have a different inventory.
+This source tree registers **54 read-only tools**. Published releases may have a different inventory.
 
 ## Features
 
@@ -553,7 +554,7 @@ uv run pytest -v -k MySQL8.0
 > If containers are already running (e.g. between repeated debug runs), the test fixture detects them and skips the up/down lifecycle — useful for fast iteration. To pre-start manually:
 >
 > ```bash
-> docker compose -f tests/docker/docker-compose.test.yml up -d
+> docker compose -f tests/docker/docker-compose.test.yml -f tests/docker/docker-compose.proxysql.yml up -d --wait
 > uv run pytest -v   # reuses running containers, does not tear down
 > ```
 
@@ -604,7 +605,10 @@ Similar to the [MCP-PostgreSQL-Ops](https://github.com/call518/MCP-PostgreSQL-Op
 
 ## Tool Compatibility Matrix
 
-MySQL 5.7.9+ and 8.0+ are project targets. Connection tools fall back to
+MySQL 5.7.9+ and 8.0+ are project targets. The [verified matrix](docs/configuration.md#mysql-compatibility)
+covers 5.7.44, 8.0.46 and 8.4.11 with all 54 tools, directly and through ProxySQL.
+On 5.7, SQL CPU and error log tools return version requirements.
+Connection tools fall back to
 Information Schema before 5.7.39 or 8.0.22 in their respective series.
 Availability depends on privileges, installed components and instrumentation.
 The three database overview and cross-database helper functions are internal.
@@ -614,6 +618,7 @@ The three database overview and cross-database helper functions are internal.
 | `get_server_info`, `get_mysql_config`, `get_monitoring_capabilities` | Server version, configuration, visible sources and instrumentation |
 | `get_server_status`, `get_server_health`, `get_server_metrics` | Global status by default, health snapshot and 1–60 second rates including monitoring traffic. Session scope describes a fresh connection. |
 | `get_active_connections`, `get_connection_info`, `get_connection_summary` | Active and idle sessions, current state duration and connection distribution |
+| `get_statement_history`, `get_statement_stages`, `get_transaction_history`, `get_wait_history`, `get_ddl_progress` | Recent SQL, stages, completed transactions, non-idle waits and live InnoDB ALTER TABLE progress |
 | `get_transactions`, `get_lock_monitoring`, `get_lock_waits`, `get_metadata_locks` | Open InnoDB transactions, data locks, blocking pairs and metadata requests. MySQL 5.7 reports only contended data locks. |
 | `get_innodb_status`, `get_innodb_metrics`, `get_buffer_pool_stats` | Engine monitor including retained deadlock details, metric availability and buffer pool pages |
 | `get_database_list`, `get_current_database_info`, `get_table_list`, `get_table_schema_info` | Visible databases, default database details, tables, columns, indexes and foreign keys |
@@ -824,12 +829,46 @@ python -m mcp_mysql_ops --type streamable-http --host 127.0.0.1 --port 8000 --lo
 ## Prerequisites
 
 ### Minimum Requirements
-- MySQL **5.7.9** or newer (5.7.9+, 8.0+, 8.4+ supported; tested with MySQL 8.0.37).
-- Python 3.12+
+- MySQL **5.7.9** or newer (see [tested releases and limits](docs/configuration.md#mysql-compatibility)).
+- Python 3.12 for local source installs
 - Network access to MySQL server
 - Read permissions on system databases (`information_schema`, `performance_schema`)
 
-### Recommended MySQL Configuration
+### Local Compose monitoring
+
+The demo (image `mysql:8`) and all three integration services mount the same
+[monitoring.cnf](mysql/conf.d/monitoring.cnf) read-only. `MYSQL_VERSION`
+only labels the demo container. Use the [test stack](docs/development.md#local-checks)
+to compare releases without reusing the demo data directory.
+
+The file enables wait, stage, statement and transaction histories, memory
+instrumentation and slow logging to FILE and TABLE above one second.
+SQL CPU collection requires 8.0.28+ and disabling the statistics cache via
+`information_schema_stats_expiry=0` requires 8.0.3+. Older versions may warn
+about these optional settings. Detailed instrumentation increases overhead and
+logs can retain sensitive SQL. The external database stack changes no settings.
+
+After editing the file, recreate just MySQL from the repository root. This
+disconnects clients and clears in-memory history. The data volume is retained.
+
+```bash
+docker compose up -d --no-deps --force-recreate --wait mysql
+```
+
+Check `get_monitoring_capabilities` and run the following in a MySQL client
+connected to the demo server. Then check `get_statement_cpu`, `get_slow_log`
+and the history tools. Reading the table log requires SELECT on mysql.slow_log.
+
+```sql
+SELECT BENCHMARK(50000, SHA2('monitoring-test', 256)), SLEEP(1.1);
+```
+
+History buffers are finite. Use the Performance Schema thread_id and event_id
+from statement history as thread_id and statement_event_id for stages. Raw
+statement text requires include_sql=true. DDL progress covers active instrumented
+InnoDB ALTER TABLE stages only. Estimated work can change before completion.
+
+### Optional settings for external MySQL 8 servers
 
 **⚠️ Performance Monitoring Settings**:
 Some MCP tools provide enhanced functionality with specific MySQL configuration parameters. These settings are **optional** but recommended for comprehensive monitoring:
@@ -844,13 +883,6 @@ After applying any configuration changes, verify the settings:
 ```sql
 SHOW VARIABLES LIKE 'performance_schema';
 SHOW VARIABLES LIKE 'information_schema_stats_expiry';
-
-+----------------------------------+-------+
-| Variable_name                    | Value |
-+----------------------------------+-------+
-| performance_schema               | ON    |
-| information_schema_stats_expiry  | 86400 |
-+----------------------------------+-------+
 ```
 
 #### Method 1: my.cnf Configuration (Recommended for Self-Managed MySQL)
@@ -1005,8 +1037,8 @@ Only tools declaring `database_name` accept it. Check each tool description for 
    ```
 
 2. **Understanding feature availability**:
-   - **MySQL 8.0+**: All features available with enhanced Performance Schema
-   - **MySQL 5.7.9+**: Core functionality with basic Performance Schema support
+   - **MySQL 8.x**: Check the [version requirements](docs/configuration.md#mysql-compatibility) and instrumentation
+   - **MySQL 5.7.9+**: No statement CPU, Performance Schema error log or role expansion
    - **Earlier versions (< 5.7.9)**: Below the project minimum
 
 3. **If features seem limited**:
@@ -1163,12 +1195,8 @@ uv run pytest
 
 ### Version Compatibility Testing
 
-The MCP server automatically adapts to MySQL versions 5.7.9+ and 8.0+. To test across versions:
-
-1. **Set up test databases**: Different MySQL versions (5.7, 8.0, 8.1+)
-2. **Run compatibility tests**: Point to each version and verify tool behavior
-3. **Check feature detection**: Ensure proper version detection and feature availability
-4. **Verify performance**: Confirm optimal performance across MySQL versions
+Follow the [integration test instructions](docs/development.md#local-checks)
+and compare the runtime settings with the [observed results](docs/configuration.md#mysql-compatibility).
 
 ---
 

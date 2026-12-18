@@ -429,16 +429,30 @@ def _read_only_of_new_client(port: int) -> int:
         conn.close()
 
 
+async def check_registered_tool(connection: tuple[int, ...], tool_name: str) -> None:
+    """Exercise the same registered inventory on both connection paths."""
+    major, _, port, *_ = connection
+    if tool_name == "get_query_execution_plan":
+        await check_live_plan(port)
+        return
+    result = await _fn(tool_name)(**REQUIRED_ARGS.get(tool_name, {}))
+    assert_tool_result(result, tool_name)
+    assert not result.startswith(("Error", "Collection disabled")), result[:300]
+    if tool_name == "get_statement_cpu":
+        assert ("requires MySQL" if major == 5 else "cpu_sec") in result
+    if tool_name == "get_error_log":
+        assert ("Requires MySQL" if major == 5 else "Server error log") in result
+
+
+@pytest.mark.parametrize("tool_name", TOOL_NAMES)
+async def test_registered_tool(setup_env, tool_name):
+    await check_registered_tool(setup_env, tool_name)
+
+
 class TestThroughProxySQL:
     @pytest.mark.parametrize("tool_name", TOOL_NAMES)
     async def test_tool_works(self, proxysql_env, tool_name):
-        if tool_name == "get_query_execution_plan":
-            await check_live_plan(proxysql_env[2])
-            return
-        result = await _fn(tool_name)(**REQUIRED_ARGS.get(tool_name, {}))
-
-        assert_tool_result(result, tool_name)
-        assert not result.startswith("Error"), result[:300]
+        await check_registered_tool(proxysql_env, tool_name)
 
     async def test_version_is_the_servers(self, proxysql_env):
         """VERSION() reports the MySQL server, not ProxySQL."""
@@ -514,10 +528,6 @@ async def check_live_plan(port):
             assert "customers" in result, result
         finally:
             await task
-
-
-async def test_live_plan(setup_env):
-    await check_live_plan(setup_env[2])
 
 
 async def test_contended_locks(setup_env):

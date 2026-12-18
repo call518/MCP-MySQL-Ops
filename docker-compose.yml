@@ -69,6 +69,7 @@ services:
       - '${DOCKER_BIND_ADDRESS:-127.0.0.1}:${MYSQL_PORT}:3306'
     volumes:
       - 'mysql-data:/var/lib/mysql'
+      - ./mysql/conf.d/monitoring.cnf:/etc/mysql/conf.d/monitoring.cnf:ro
     healthcheck:
       test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-u", "root", "-p${MYSQL_ROOT_PASSWORD}"]
       start_period: 5s

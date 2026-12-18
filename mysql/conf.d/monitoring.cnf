@@ -1,0 +1,37 @@
+# Shared by the local demo and MySQL 5.7, 8.0 and 8.4 tests.
+[mysqld]
+performance-schema=ON
+performance-schema-consumer-global-instrumentation=ON
+performance-schema-consumer-thread-instrumentation=ON
+performance-schema-consumer-statements-digest=ON
+# Optional on releases before 8.0.28.
+loose-performance-schema-consumer-events-statements-cpu=ON
+
+performance-schema-consumer-events-statements-current=ON
+performance-schema-consumer-events-statements-history=ON
+performance-schema-consumer-events-statements-history-long=ON
+performance-schema-consumer-events-waits-current=ON
+performance-schema-consumer-events-waits-history=ON
+performance-schema-consumer-events-waits-history-long=ON
+performance-schema-consumer-events-stages-current=ON
+performance-schema-consumer-events-stages-history=ON
+performance-schema-consumer-events-stages-history-long=ON
+performance-schema-consumer-events-transactions-current=ON
+performance-schema-consumer-events-transactions-history=ON
+performance-schema-consumer-events-transactions-history-long=ON
+
+performance-schema-instrument='statement/%=ON'
+performance-schema-instrument='wait/synch/%=ON'
+performance-schema-instrument='wait/io/%=ON'
+performance-schema-instrument='wait/lock/%=ON'
+performance-schema-instrument='stage/%=ON'
+performance-schema-instrument='transaction=ON'
+performance-schema-instrument='memory/%=ON'
+
+# Keep file logs and expose slow statements through mysql.slow_log.
+slow-query-log=ON
+log-output=FILE,TABLE
+long-query-time=1
+min-examined-row-limit=0
+# Available from MySQL 8.0.3.
+loose-information-schema-stats-expiry=0

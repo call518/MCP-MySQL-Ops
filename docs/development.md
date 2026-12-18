@@ -1,13 +1,13 @@
 # Development and Release Guide
 
-[Back to README](../README.md)
+[Back to README](../README.md) · [한국어](development.ko.md)
 
 ## Local checks
 
 ```bash
 uv sync --extra dev
 uv run pytest -q
-bash -n scripts/*.sh
+for script in scripts/*.sh; do bash -n "$script" || exit 1; done
 python -m json.tool mcpb/manifest.json
 python -m json.tool mcp-config.json.http
 ```
@@ -22,6 +22,17 @@ docker compose -f tests/docker/docker-compose.test.yml \
   -f tests/docker/docker-compose.proxysql.yml up -d --wait
 ```
 
+The Compose project is `test-mcp-mysql-ops`. Run `uv run pytest -q` with this
+stack running to reuse it. Check the [effective settings](configuration.md#mysql-compatibility)
+with the two tests in `tests/test_operations.py` named `test_shared_monitoring_config`
+and `test_instrumented_events`. The test stack uses host ports 3357, 3380, 3384
+and 6357, 6380, 6384. A manually started stack stays up until you stop it.
+
+```bash
+docker compose -f tests/docker/docker-compose.test.yml \
+  -f tests/docker/docker-compose.proxysql.yml down
+```
+
 ## Build an MCPB locally
 
 ```bash
@@ -29,7 +40,7 @@ scripts/build-mcpb.sh 0.0.0 /tmp/mcp-mysql-ops-mcpb-check
 unzip -l /tmp/mcp-mysql-ops-mcpb-check/mcp-mysql-ops-0.0.0.mcpb
 ```
 
-The script uses an allowlist: the entry point, package metadata, lockfile,
+The script includes the entry point, manifest, icon, package metadata, lockfile,
 README, license, and `src/mcp_mysql_ops` package. It does not pack `.env`,
 local MCP configuration, tests, caches, or Git metadata.
 

@@ -10,12 +10,10 @@ services:
       MYSQL_DATABASE: testdb
     volumes:
       - ./init-test-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    command: >
-      mysqld
-      --performance-schema=ON
-      --performance-schema-consumer-events-statements-history=ON
-      --performance-schema-consumer-events-statements-history-long=ON
-      --default-authentication-plugin=mysql_native_password
+      - ../../mysql/conf.d/monitoring.cnf:/etc/mysql/conf.d/monitoring.cnf:ro
+    command:
+      - mysqld
+      - --default-authentication-plugin=mysql_native_password
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -ptestpass --silent"]
       interval: 5s
@@ -31,11 +29,7 @@ services:
       MYSQL_DATABASE: testdb
     volumes:
       - ./init-test-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    command: >
-      mysqld
-      --performance-schema=ON
-      --performance-schema-consumer-events-statements-history=ON
-      --performance-schema-consumer-events-statements-history-long=ON
+      - ../../mysql/conf.d/monitoring.cnf:/etc/mysql/conf.d/monitoring.cnf:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -ptestpass --silent"]
       interval: 5s
@@ -51,11 +45,7 @@ services:
       MYSQL_DATABASE: testdb
     volumes:
       - ./init-test-db.sql:/docker-entrypoint-initdb.d/init.sql:ro
-    command: >
-      mysqld
-      --performance-schema=ON
-      --performance-schema-consumer-events-statements-history=ON
-      --performance-schema-consumer-events-statements-history-long=ON
+      - ../../mysql/conf.d/monitoring.cnf:/etc/mysql/conf.d/monitoring.cnf:ro
     healthcheck:
       test: ["CMD-SHELL", "mysqladmin ping -h localhost -uroot -ptestpass --silent"]
       interval: 5s

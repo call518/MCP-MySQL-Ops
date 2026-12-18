@@ -1,11 +1,16 @@
 # MySQL 운영 및 모니터링 MCP 서버
 
-[English](README.md) · [연결 및 권한 설정](docs/configuration.md) · [사용 예](docs/usage-guide.md)
+[English](README.md) · [연결 및 권한 설정](docs/configuration.ko.md) · [사용 예](docs/usage-guide.ko.md)
 
 MCP-MySQL-Ops는 Model Context Protocol(MCP, 모델 컨텍스트 프로토콜)을 통해
-클라이언트가 MySQL 한 대를 조회하도록 지원합니다. 이 소스에는 읽기 전용 도구 49개가 등록되어 있습니다.
+클라이언트가 MySQL 한 대를 조회하도록 지원합니다. 이 소스에는 읽기 전용 도구 54개가 등록되어 있습니다.
 배포된 패키지나 이미지의 버전에 따라 목록이 다를 수 있습니다. 여러 서버에 연결하려면 서버별로
 MCP 프로세스와 연결 설정을 분리하세요.
+
+[도구 54개 사용법](docs/usage-guide.ko.md#tools) ·
+[운영 시나리오](docs/usage-guide.ko.md#scenarios) ·
+[슬로우 쿼리와 잠금 대기 실습](docs/usage-guide.ko.md#labs) ·
+[결과 판독](docs/usage-guide.ko.md#results)
 
 ## 시작하기
 
@@ -18,7 +23,7 @@ MySQL 5.7.9 이상 또는 8.0 이상에서 접근 가능한 DB와 전용 조회 
    `mcp-mysql-ops-<version>.mcpb`를 받습니다.
 2. Claude Desktop에서 **Settings → Extensions → Advanced settings → Install Extension**을 선택합니다.
 3. Claude Desktop에서 접근 가능한 MySQL 호스트와 비밀번호를 입력하고 포트, 사용자, 기본 DB를 확인합니다.
-4. 새 대화에서 MySQL 버전과 가동 시간을 물어봅니다. [설치 안내](docs/claude-desktop-guide.md)
+4. 새 대화에서 MySQL 버전과 가동 시간을 물어봅니다. [설치 안내](docs/claude-desktop-guide.ko.md)
 
 ### OpenWebUI와 Docker Compose 사용
 
@@ -35,7 +40,7 @@ openssl rand -hex 32
 ```
 
 생성한 값을 로컬 `.env`의 `WEBUI_SECRET_KEY`에 저장하고 `MYSQL_*` 설정을 확인합니다.
-기본 구성은 예제 DB를 생성합니다. 기존 서버를 사용하는 경우 [외부 DB 설정](docs/openwebui-guide.md#use-an-existing-mysql-server)을 따릅니다.
+기본 구성은 예제 DB를 생성합니다. 기존 서버를 사용하는 경우 [외부 DB 설정](docs/openwebui-guide.ko.md#use-an-existing-mysql-server)을 따릅니다.
 
 ```bash
 docker compose up -d
@@ -55,7 +60,7 @@ MCPO는 MCP 도구를 OpenAPI로 제공하는 선택 구성 요소입니다. 생
    격리된 기본 구성에서는 인증을 None으로 설정합니다.
 3. **Admin → System → Interface → Chat**에서 Tool Search와 Defer Built-in Tools를 켜고
    Deferral Threshold를 0으로 지정합니다. 새 대화의 **Integrations → Tools**에서 연결을 켭니다.
-   [다른 모델 설정, 인증, MCPO 및 문제 해결](docs/openwebui-guide.md)
+   [다른 모델 설정, 인증, MCPO 및 문제 해결](docs/openwebui-guide.ko.md)
 
 ### Python으로 실행
 
@@ -104,13 +109,48 @@ Compose의 포트와 주소는 `DOCKER_BIND_ADDRESS`, `DOCKER_EXTERNAL_PORT_OPEN
 - 실행 계획, 엔진 상태, 세션, 로그, 정의에 SQL·계정·행 데이터·경로가 포함될 수 있습니다.
   `include_sql`, `include_message`, `include_body` 기본값은 false입니다. 신뢰할 수 있는 클라이언트에서만 사용하세요.
 
-## 등록 도구 49개
+## 로컬 Compose 모니터링
+
+예제 서버(`mysql:8`)와 통합 테스트 서버 세 대가 같은 [monitoring.cnf](mysql/conf.d/monitoring.cnf)를
+읽기 전용으로 마운트합니다. `MYSQL_VERSION`은 예제 컨테이너 이름에만 쓰입니다.
+버전 비교에는 예제 데이터 디렉터리를 공유하지 않는 [테스트 환경](docs/development.ko.md#local-checks)을 사용하세요.
+
+MySQL 5.7.44, 8.0.46, 8.4.11에서 54개 도구를 직접 연결과 ProxySQL 경유로 확인했습니다.
+5.7의 SQL별 CPU 및 오류 로그 도구는 필요한 버전을 안내합니다.
+[버전별 실측 결과와 제약](docs/configuration.ko.md#mysql-compatibility)을 참고하세요.
+
+공통 설정은 대기·단계·SQL·트랜잭션 이력과 메모리 계측을 켜고 1초를 초과한 쿼리를 FILE과 TABLE에 기록합니다.
+SQL별 CPU는 8.0.28 이상, 통계 캐시 만료 시간 설정(`information_schema_stats_expiry=0`)은 8.0.3 이상에서
+적용됩니다. 이전 버전에서는 두 선택 옵션에 대한 경고가 발생할 수 있습니다.
+상세 계측은 부하를 늘리고 로그에 민감한 SQL이 남을 수 있습니다. 외부 DB용 Compose는 설정을 바꾸지 않습니다.
+
+파일을 변경한 뒤 저장소 루트에서 예제 MySQL만 재생성합니다. 연결이 끊기고 메모리 이력이 초기화되며 데이터 볼륨은 유지됩니다.
+
+```bash
+docker compose up -d --no-deps --force-recreate --wait mysql
+```
+
+`get_monitoring_capabilities`로 설정을 확인한 다음 예제 서버에 연결한 MySQL 클라이언트에서
+아래 SQL을 실행합니다. `get_statement_cpu`, `get_slow_log`와 이력 도구로 결과를 확인합니다.
+로그 테이블에는 SELECT 권한이 필요합니다.
+
+```sql
+SELECT BENCHMARK(50000, SHA2('monitoring-test', 256)), SLEEP(1.1);
+```
+
+이력 버퍼는 오래된 이벤트부터 덮어씁니다. SQL 이력의 Performance Schema 스레드 ID인
+`thread_id`와 `event_id`를 단계 조회의 `thread_id`와 `statement_event_id`에 각각 전달하세요.
+원문은 `include_sql=true`로 요청할 수 있습니다. DDL 진행률은 실행 중인 InnoDB ALTER TABLE의
+계측 가능한 단계에만 표시되고 완료 전까지 추정 작업량이 달라질 수 있습니다.
+
+## 등록 도구 54개
 
 | 도구 | 조회 범위와 제약 |
 | --- | --- |
 | `get_server_info`, `get_mysql_config`, `get_monitoring_capabilities` | 서버 버전, 설정, 조회 가능한 데이터 원본과 계측 상태 |
 | `get_server_status`, `get_server_health`, `get_server_metrics` | 기본 전역 상태, 상태 요약, 모니터링 트래픽을 포함한 1~60초 구간 변화율. 세션 범위는 새 연결 기준 |
 | `get_active_connections`, `get_connection_info`, `get_connection_summary` | 활성·유휴 세션, 현재 상태 지속 시간, 연결 분포 |
+| `get_statement_history`, `get_statement_stages`, `get_transaction_history`, `get_wait_history`, `get_ddl_progress` | 최근 SQL, 실행 단계, 완료된 트랜잭션, 유휴 상태를 제외한 대기 이력, 실행 중인 InnoDB ALTER TABLE 진행률 |
 | `get_transactions`, `get_lock_monitoring`, `get_lock_waits`, `get_metadata_locks` | 열린 InnoDB 트랜잭션, 데이터 잠금, 차단 관계, 메타데이터 잠금 요청. 5.7에서는 경합 중인 데이터 잠금만 표시 |
 | `get_innodb_status`, `get_innodb_metrics`, `get_buffer_pool_stats` | 최근 교착 상태 기록이 있으면 포함하는 엔진 상태, 지표 수집 여부, 버퍼 풀 페이지 |
 | `get_database_list`, `get_current_database_info`, `get_table_list`, `get_table_schema_info` | 접근 가능한 DB, 기본 DB 정보, 테이블, 열, 인덱스, 외래 키 |
@@ -151,4 +191,4 @@ uv run pytest -v -k MySQL8.0
 ```
 
 테스트용 로컬 포트는 3357, 3380, 3384와 6357, 6380, 6384입니다.
-[개발 안내](docs/development.md) · [보안 정책](SECURITY.md) · [MIT 라이선스](LICENSE)
+[개발 안내](docs/development.ko.md) · [보안 정책](SECURITY.md) · [MIT 라이선스](LICENSE)
