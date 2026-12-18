@@ -76,3 +76,9 @@ async def test_file_io_stats(setup_env):
     result = await call("get_file_io_stats")
     assert result and not result.startswith("Error retrieving"), result
     assert "file io stats" in result, result
+
+
+async def test_memory_usage(setup_env):
+    result = await call("get_memory_usage", by_thread=True)
+    assert result and not result.startswith("Error retrieving"), result
+    assert "Instrumented memory" in result, result

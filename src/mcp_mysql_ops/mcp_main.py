@@ -1505,6 +1505,26 @@ async def get_file_io_stats(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_memory_usage(by_thread: bool = False, limit: RowLimit = 20) -> str:
+    """Rank instrumented allocations globally or per thread. Excludes uninstrumented memory."""
+    source = "memory_summary_global_by_event_name"
+    field = ""
+    if by_thread:
+        source = "memory_summary_by_thread_by_event_name"
+        field = "thread_id,"
+    return await _report(
+        "Instrumented memory",
+        f"""
+        SELECT {field} event_name, current_number_of_bytes_used AS current_bytes,
+               high_number_of_bytes_used AS high_bytes
+        FROM performance_schema.{source}
+        ORDER BY current_number_of_bytes_used DESC
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
