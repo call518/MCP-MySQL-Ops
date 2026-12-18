@@ -28,3 +28,9 @@ async def test_transactions(setup_env):
     result = await call("get_transactions")
     assert result and not result.startswith("Error retrieving"), result
     assert "transactions" in result, result
+
+
+async def test_lock_waits(setup_env):
+    result = await call("get_lock_waits")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "lock waits" in result, result

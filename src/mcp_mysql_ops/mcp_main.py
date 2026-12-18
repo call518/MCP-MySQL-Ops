@@ -1379,6 +1379,22 @@ async def get_transactions(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_lock_waits(limit: RowLimit = 20) -> str:
+    """Pair waiting and blocking InnoDB sessions with SQL and wait age via sys."""
+    return await _report(
+        "lock waits",
+        """
+        SELECT wait_started, wait_age_secs, locked_table, locked_index,
+               waiting_trx_id, waiting_pid, waiting_query, waiting_lock_mode,
+               blocking_trx_id, blocking_pid, blocking_query, blocking_lock_mode
+        FROM sys.innodb_lock_waits
+        ORDER BY wait_age_secs DESC
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
