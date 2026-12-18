@@ -1543,6 +1543,15 @@ async def get_replication_status() -> str:
     return format_table_data(visible, "Replication channels")
 
 
+@mcp.tool()
+async def get_group_replication_status() -> str:
+    """Show Group Replication member state and role where available."""
+    return await _report(
+        "Group Replication members",
+        "SELECT * FROM performance_schema.replication_group_members",
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

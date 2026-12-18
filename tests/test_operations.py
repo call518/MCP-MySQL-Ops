@@ -88,3 +88,9 @@ async def test_replication_status(setup_env):
     result = await call("get_replication_status")
     assert result and not result.startswith("Error retrieving"), result
     assert "Replication channels" in result, result
+
+
+async def test_group_replication_status(setup_env):
+    result = await call("get_group_replication_status")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "Group Replication" in result, result
