@@ -34,3 +34,9 @@ async def test_lock_waits(setup_env):
     result = await call("get_lock_waits")
     assert result and not result.startswith("Error retrieving"), result
     assert "lock waits" in result, result
+
+
+async def test_metadata_locks(setup_env):
+    result = await call("get_metadata_locks")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "metadata locks" in result, result

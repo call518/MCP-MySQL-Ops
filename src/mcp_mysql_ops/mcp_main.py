@@ -1395,6 +1395,23 @@ async def get_lock_waits(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_metadata_locks(limit: RowLimit = 20) -> str:
+    """List metadata requests and owners, pending first. Requires MDL instrumentation."""
+    return await _report(
+        "metadata locks",
+        """
+        SELECT m.object_type, m.object_schema, m.object_name, m.lock_type,
+               m.lock_duration, m.lock_status, t.processlist_id AS connection_id,
+               t.processlist_time AS state_sec, t.processlist_info AS current_sql
+        FROM performance_schema.metadata_locks m
+        LEFT JOIN performance_schema.threads t ON t.thread_id = m.owner_thread_id
+        ORDER BY m.lock_status = 'PENDING' DESC, t.processlist_time DESC
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
