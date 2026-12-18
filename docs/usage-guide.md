@@ -124,6 +124,22 @@ Use a baseline for aborted connections and disk temporary tables. A snapshot alo
 
 Choose 1–60 seconds. QPS uses Questions and includes monitoring traffic. TPS needs transaction instrumentation. Discard reset samples.
 
+#### `get_configuration_advisor` — Review configuration tuning evidence
+
+**Inputs** `category=all`, `interval_seconds=10`
+
+> Use get_configuration_advisor over ten seconds for all categories. Separate observed issues from follow-up checks.
+
+> Which MySQL settings should I look at first to improve performance, and why?
+
+Choose `all` or one category. Use `connections` for limits and refusals, `memory` for internal temporary tables,
+`innodb` for the buffer pool and redo log, `cache` for table and thread caches, or `durability` for commit and binary log sync settings.
+
+The tool samples global Performance Schema settings and status twice, 1–60 seconds apart, including monitoring traffic.
+It stops diagnosis on missing required values, observed server or selected setting changes, or detected counter resets.
+Ratios with zero denominators are unavailable. Repeat at peak load and check host resources.
+The tool neither changes settings nor calculates optimal values.
+
 <a id="sessions"></a>
 
 ### Sessions, transactions and locks

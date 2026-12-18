@@ -31,7 +31,7 @@ Check lock waits and index usage.
 ```
 
 [Examples by area](docs/usage-guide.md#example-queries-by-area) ·
-[All 54 tools](docs/usage-guide.md#tools) ·
+[All 55 tools](docs/usage-guide.md#tools) ·
 [Operational scenarios](docs/usage-guide.md#scenarios) ·
 [Slow queries and lock waits](docs/usage-guide.md#labs) ·
 [Interpreting results](docs/usage-guide.md#results)
@@ -160,7 +160,7 @@ troubleshooting.
 
 ## Overview
 
-This source tree registers **54 read-only tools**. Published releases may have a different inventory.
+This source tree registers **55 read-only tools**. Published releases may have a different inventory.
 
 ## Features
 
@@ -605,7 +605,8 @@ Similar to the [MCP-PostgreSQL-Ops](https://github.com/call518/MCP-PostgreSQL-Op
 ## Tool Compatibility Matrix
 
 MySQL 5.7.9+ and 8.0+ are project targets. The [verified matrix](docs/configuration.md#mysql-compatibility)
-covers 5.7.44, 8.0.46 and 8.4.11 with all 54 tools, directly and through ProxySQL.
+covers 5.7.44, 8.0.46 and 8.4.11 with the original 54 tools, directly and through ProxySQL.
+The new `get_configuration_advisor` also passed both connection paths on 5.7, 8.0 and 8.4.
 On 5.7, SQL CPU and error log tools return version requirements.
 Connection tools fall back to
 Information Schema before 5.7.39 or 8.0.22 in their respective series.
@@ -616,6 +617,7 @@ The three database overview and cross-database helper functions are internal.
 | --- | --- |
 | `get_server_info`, `get_mysql_config`, `get_monitoring_capabilities` | Server version, configuration, visible sources and instrumentation |
 | `get_server_status`, `get_server_health`, `get_server_metrics` | Global status by default, health snapshot and 1–60 second rates including monitoring traffic. Session scope describes a fresh connection. |
+| `get_configuration_advisor` | Review global settings and 1–60 second observations for connections, temporary tables, buffer pool, redo, caches and durability. Makes no changes. |
 | `get_active_connections`, `get_connection_info`, `get_connection_summary` | Active and idle sessions, current state duration and connection distribution |
 | `get_statement_history`, `get_statement_stages`, `get_transaction_history`, `get_wait_history`, `get_ddl_progress` | Recent SQL, stages, completed transactions, non-idle waits and live InnoDB ALTER TABLE progress |
 | `get_transactions`, `get_lock_monitoring`, `get_lock_waits`, `get_metadata_locks` | Open InnoDB transactions, data locks, blocking pairs and metadata requests. MySQL 5.7 reports only contended data locks. |

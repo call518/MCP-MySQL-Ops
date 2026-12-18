@@ -24,6 +24,7 @@ from typing import Annotated, Any, Literal, Optional, List
 from pydantic import Field
 from fastmcp import FastMCP
 from fastmcp.server.auth import StaticTokenVerifier
+from .advisor import Category, advise
 from .functions import (
     execute_query,
     execute_single_query,
@@ -2040,6 +2041,24 @@ async def get_statement_cpu(limit: RowLimit = 20) -> str:
            ORDER BY sum_cpu_time DESC""",
         limit=limit,
     )
+
+
+@mcp.tool()
+async def get_configuration_advisor(
+    category: Category = "all",
+    interval_seconds: Annotated[int, Field(ge=1, le=60)] = 10,
+) -> str:
+    """Review global MySQL settings and interval evidence without changing settings.
+
+    Args:
+        category: all, connections (limits), memory (temporary tables), innodb
+            (buffer pool and redo), cache (tables and threads), or durability
+            (commit and binary log sync settings).
+        interval_seconds: Wait 1–60 seconds between two global samples including
+            monitoring traffic. Reject missing data, observed resets and changes
+            of server or selected settings. Do not infer optimal sizes.
+    """
+    return await advise(category, interval_seconds)
 
 
 @mcp.tool()

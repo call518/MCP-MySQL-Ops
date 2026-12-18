@@ -3,11 +3,11 @@
 [English](README.md) · [연결 및 권한 설정](docs/configuration.ko.md) · [사용 예](docs/usage-guide.ko.md)
 
 MCP-MySQL-Ops는 Model Context Protocol(MCP, 모델 컨텍스트 프로토콜)을 통해
-클라이언트가 MySQL 한 대를 조회하도록 지원합니다. 이 소스에는 읽기 전용 도구 54개가 등록되어 있습니다.
+클라이언트가 MySQL 한 대를 조회하도록 지원합니다. 이 소스에는 읽기 전용 도구 55개가 등록되어 있습니다.
 배포된 패키지나 이미지의 버전에 따라 목록이 다를 수 있습니다. 여러 서버에 연결하려면 서버별로
 MCP 프로세스와 연결 설정을 분리하세요.
 
-[도구 54개 사용법](docs/usage-guide.ko.md#tools) ·
+[도구 55개 사용법](docs/usage-guide.ko.md#tools) ·
 [운영 시나리오](docs/usage-guide.ko.md#scenarios) ·
 [슬로우 쿼리와 잠금 대기 실습](docs/usage-guide.ko.md#labs) ·
 [결과 판독](docs/usage-guide.ko.md#results)
@@ -115,7 +115,8 @@ Compose의 포트와 주소는 `DOCKER_BIND_ADDRESS`, `DOCKER_EXTERNAL_PORT_OPEN
 읽기 전용으로 마운트합니다. `MYSQL_VERSION`은 예제 컨테이너 이름에만 쓰입니다.
 버전 비교에는 예제 데이터 디렉터리를 공유하지 않는 [테스트 환경](docs/development.ko.md#local-checks)을 사용하세요.
 
-MySQL 5.7.44, 8.0.46, 8.4.11에서 54개 도구를 직접 연결과 ProxySQL 경유로 확인했습니다.
+MySQL 5.7.44, 8.0.46, 8.4.11에서 기존 도구 54개를 직접 연결과 ProxySQL 경유로 확인했습니다.
+추가된 `get_configuration_advisor`도 5.7, 8.0, 8.4에서 두 연결 방식으로 검증했습니다.
 5.7의 SQL별 CPU 및 오류 로그 도구는 필요한 버전을 안내합니다.
 [버전별 실측 결과와 제약](docs/configuration.ko.md#mysql-compatibility)을 참고하세요.
 
@@ -143,12 +144,13 @@ SELECT BENCHMARK(50000, SHA2('monitoring-test', 256)), SLEEP(1.1);
 원문은 `include_sql=true`로 요청할 수 있습니다. DDL 진행률은 실행 중인 InnoDB ALTER TABLE의
 계측 가능한 단계에만 표시되고 완료 전까지 추정 작업량이 달라질 수 있습니다.
 
-## 등록 도구 54개
+## 등록 도구 55개
 
 | 도구 | 조회 범위와 제약 |
 | --- | --- |
 | `get_server_info`, `get_mysql_config`, `get_monitoring_capabilities` | 서버 버전, 설정, 조회 가능한 데이터 원본과 계측 상태 |
 | `get_server_status`, `get_server_health`, `get_server_metrics` | 기본 전역 상태, 상태 요약, 모니터링 트래픽을 포함한 1~60초 구간 변화율. 세션 범위는 새 연결 기준 |
+| `get_configuration_advisor` | 전역 설정과 1~60초간의 지표 변화를 비교해 연결, 임시 테이블, 버퍼 풀, Redo 로그, 캐시 및 내구성 점검 항목을 제시합니다. 설정은 변경하지 않습니다. |
 | `get_active_connections`, `get_connection_info`, `get_connection_summary` | 활성·유휴 세션, 현재 상태 지속 시간, 연결 분포 |
 | `get_statement_history`, `get_statement_stages`, `get_transaction_history`, `get_wait_history`, `get_ddl_progress` | 최근 SQL, 실행 단계, 완료된 트랜잭션, 유휴 상태를 제외한 대기 이력, 실행 중인 InnoDB ALTER TABLE 진행률 |
 | `get_transactions`, `get_lock_monitoring`, `get_lock_waits`, `get_metadata_locks` | 열린 InnoDB 트랜잭션, 데이터 잠금, 차단 관계, 메타데이터 잠금 요청. 5.7에서는 경합 중인 데이터 잠금만 표시 |
