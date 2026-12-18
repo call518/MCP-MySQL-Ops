@@ -46,3 +46,9 @@ async def test_innodb_status(setup_env):
     result = await call("get_innodb_status")
     assert result and not result.startswith("Error retrieving"), result
     assert "INNODB MONITOR OUTPUT" in result, result
+
+
+async def test_buffer_pool_stats(setup_env):
+    result = await call("get_buffer_pool_stats")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "total_pages" in result, result

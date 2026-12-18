@@ -1418,6 +1418,23 @@ async def get_innodb_status() -> str:
     return await _report("InnoDB monitor", "SHOW ENGINE INNODB STATUS")
 
 
+@mcp.tool()
+async def get_buffer_pool_stats(limit: RowLimit = 20) -> str:
+    """Show InnoDB buffer pool pages and engine-reported hit rate per thousand."""
+    return await _report(
+        "buffer pool stats",
+        """
+        SELECT pool_id, pool_size AS total_pages, free_buffers AS free_pages,
+               database_pages, modified_database_pages AS dirty_pages,
+               number_pages_read, number_pages_written, number_pages_get,
+               hit_rate AS engine_hit_per_mille
+        FROM information_schema.innodb_buffer_pool_stats
+        ORDER BY pool_id
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
