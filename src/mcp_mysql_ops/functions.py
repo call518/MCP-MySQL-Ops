@@ -21,7 +21,7 @@ MYSQL_CONFIG = {
 
 # Run on every new connection so the server itself rejects data and schema
 # changes (error 1792). It does not block SET GLOBAL, so tool arguments must
-# still reach SQL only as bound parameters.
+# be bound as values, selected from fixed SQL fragments or quoted as identifiers.
 READ_ONLY_SESSION_SQL = "SET SESSION TRANSACTION READ ONLY"
 
 
@@ -203,10 +203,10 @@ async def get_server_version() -> str:
     return result["version"]
 
 
-async def check_performance_schema_enabled() -> bool:
+async def check_performance_schema_enabled(database: str | None = None) -> bool:
     """Check if Performance Schema is enabled. Query failures are raised."""
     query = "SELECT @@performance_schema as enabled"
-    result = await execute_single_query(query)
+    result = await execute_single_query(query, database=database)
     return bool(result["enabled"])
 
 

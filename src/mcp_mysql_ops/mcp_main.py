@@ -176,7 +176,7 @@ async def get_active_connections(database_name: Optional[str] = None, user_filte
     [Exact Functionality]:
     - List all active connections with process ID, user, host, database
     - Show current command being executed by each connection
-    - Display connection time and state information
+    - Display current state duration and state information
     - Filter by user or database name
     
     [Required Use Cases]:
@@ -749,7 +749,7 @@ async def get_mysql_config(database_name: Optional[str] = None, search_term: Opt
 @mcp.tool()
 async def get_user_list(database_name: Optional[str] = None) -> str:
     """
-    [Tool Purpose]: List all MySQL users and their privileges
+    [Tool Purpose]: List visible MySQL accounts and authentication settings. For grants use get_user_privileges.
     
     [Exact Functionality]:
     - Show all MySQL users with their host patterns
@@ -1088,7 +1088,7 @@ async def get_connection_info(database_name: Optional[str] = None) -> str:
     
     [Exact Functionality]:
     - Show active connections with detailed process information
-    - Display connection duration, state, and current operations
+    - Display current state duration and current operations
     - Include user, host, and database context for each connection
     - Filter out system processes for clarity
     
@@ -1157,7 +1157,7 @@ async def get_slow_queries(
     """
     try:
         # Check if Performance Schema is enabled
-        if not await check_performance_schema_enabled():
+        if not await check_performance_schema_enabled(database_name):
             return "Performance Schema is not enabled. Cannot retrieve slow query data."
         
         query = await get_slow_queries_query(database_name, sort_by)
@@ -1186,7 +1186,7 @@ async def get_table_io_stats(database_name: Optional[str] = None, limit: int = 2
     """
     try:
         # Check if Performance Schema is enabled
-        if not await check_performance_schema_enabled():
+        if not await check_performance_schema_enabled(database_name):
             return "Performance Schema is not enabled. Cannot retrieve I/O statistics."
         
         query = await get_table_io_stats_query(database=database_name)
@@ -1220,7 +1220,13 @@ async def get_lock_monitoring(database_name: Optional[str] = None) -> str:
     for blocking relationships. Connection time describes the session state.
     """
     try:
-        query = await get_lock_waits_query(database=database_name)
+        version = await ensure_min_supported_version(database_name)
+        if (
+            version.has_data_locks_table
+            and not await check_performance_schema_enabled(database_name)
+        ):
+            return "Performance Schema is disabled. Cannot inspect data locks."
+        query = await get_lock_waits_query(database_name, version)
         params = [database_name] if database_name else []
         result = await execute_query(query, params, database=database_name)
 

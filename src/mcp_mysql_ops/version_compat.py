@@ -208,24 +208,18 @@ async def get_table_io_stats_query(database: str = None) -> str:
     return base_query + " ORDER BY sum_timer_wait DESC"
 
 
-async def get_lock_waits_query(database: str = None) -> str:
-    """Get version-compatible lock waits query.
-    
-    Args:
-        database: Database name to connect to
-        
-    Returns:
-        SQL query string
-    """
-    version = await get_mysql_version(database)
-    
+async def get_lock_waits_query(
+    database: str | None = None, version: MySQLVersion | None = None
+) -> str:
+    """Build a schema-filterable data lock query for the detected release."""
+    version = version or await get_mysql_version(database)
     if not version or not version.has_performance_schema:
         raise Exception("Performance Schema not available")
     
     if version.has_data_locks_table:
         base_query = """
         SELECT dl.object_schema AS schema_name, dl.object_name AS table_name,
-               dl.lock_type, dl.lock_mode, dl.lock_status,
+               dl.lock_type, dl.lock_mode, dl.lock_status, dl.lock_data,
                dl.engine_transaction_id AS trx_id, t.processlist_id AS connection_id,
                t.processlist_user AS user, t.processlist_host AS host,
                t.processlist_db AS db, t.processlist_command AS command,

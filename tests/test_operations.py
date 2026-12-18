@@ -250,3 +250,23 @@ async def test_growth(setup_env):
     sample["db"] = "other"
     with pytest.raises(ValueError):
         await call("get_storage_growth", previous=sample)
+
+
+async def test_index_metadata_survives_denied_usage(monkeypatch):
+    query = AsyncMock(side_effect=[PermissionError("denied"), [{"index_name": "idx"}]])
+    monkeypatch.setattr(server, "execute_query", query)
+    result = await call("get_index_usage_stats", database_name="testdb")
+    assert "idx" in result and "usage unavailable: denied" in result
+    assert "performance_schema" not in query.await_args.args[0]
+
+
+@pytest.mark.parametrize("name", ["slow_queries", "lock_monitoring", "table_io_stats"])
+async def test_disabled_collection(monkeypatch, name):
+    check = AsyncMock(return_value=False)
+    monkeypatch.setattr(server, "check_performance_schema_enabled", check)
+    monkeypatch.setattr(
+        server, "ensure_min_supported_version", AsyncMock(return_value=server.MySQLVersion(8))
+    )
+    result = await call("get_" + name, database_name="testdb")
+    assert "Performance Schema" in result
+    check.assert_awaited_once_with("testdb")
