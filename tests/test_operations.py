@@ -136,3 +136,9 @@ async def test_unused_indexes(setup_env):
     result = await call("get_unused_indexes")
     assert result and not result.startswith("Error retrieving"), result
     assert "unused indexes" in result, result
+
+
+async def test_redundant_indexes(setup_env):
+    result = await call("get_redundant_indexes")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "redundant indexes" in result, result

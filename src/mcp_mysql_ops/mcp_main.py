@@ -1657,6 +1657,21 @@ async def get_unused_indexes(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_redundant_indexes(limit: RowLimit = 20) -> str:
+    """Review sys prefix and duplicate index candidates. Verify uniqueness and constraints before acting."""
+    return await _report(
+        "redundant indexes",
+        """
+        SELECT table_schema, table_name, redundant_index_name, redundant_index_columns,
+               dominant_index_name, dominant_index_columns
+        FROM sys.schema_redundant_indexes
+        ORDER BY table_schema, table_name, redundant_index_name
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
