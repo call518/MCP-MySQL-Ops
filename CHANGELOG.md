@@ -4,6 +4,10 @@ Generated from Git history by `python scripts/generate_changelog.py`.
 Each release lists its non-merge commits, newest first, except commits
 that change only CHANGELOG.md; dates are tag dates in UTC.
 
+## [2.0.1](https://github.com/call518/MCP-MySQL-Ops/compare/2.0.0...2.0.1) - 2026-12-18
+
+- feat: add read-only MySQL configuration advisor with interval-based diagnostics, tests, and bilingual documentation ([3ce4002](https://github.com/call518/MCP-MySQL-Ops/commit/3ce4002694e9920bd23785a31dec543af878f919))
+
 ## [2.0.0](https://github.com/call518/MCP-MySQL-Ops/compare/1.6.2...2.0.0) - 2026-12-18
 
 - test: automate CI test discovery and validate internal Markdown links ([f4f5fae](https://github.com/call518/MCP-MySQL-Ops/commit/f4f5fae4e67d22bbf48d5826f5fffb26c61fdb93))
