@@ -82,3 +82,9 @@ async def test_memory_usage(setup_env):
     result = await call("get_memory_usage", by_thread=True)
     assert result and not result.startswith("Error retrieving"), result
     assert "Instrumented memory" in result, result
+
+
+async def test_replication_status(setup_env):
+    result = await call("get_replication_status")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "Replication channels" in result, result

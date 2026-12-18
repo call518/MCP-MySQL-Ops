@@ -37,6 +37,7 @@ from .functions import (
 )
 from .version_compat import (
     ensure_min_supported_version,
+    MySQLVersion,
     processlist_source,
     get_mysql_version,
     get_slow_queries_query,
@@ -1523,6 +1524,23 @@ async def get_memory_usage(by_thread: bool = False, limit: RowLimit = 20) -> str
         """,
         limit=limit,
     )
+
+
+@mcp.tool()
+async def get_replication_status() -> str:
+    """Report each replication channel, receiver/applier status, errors, delay and GTID sets. NULL lag is inconclusive."""
+    version = await ensure_min_supported_version()
+    sql = "SHOW REPLICA STATUS" if version >= MySQLVersion(8, 0, 22) else "SHOW SLAVE STATUS"
+    rows = await execute_query(sql)
+    fields = {
+        "Channel_Name", "Replica_IO_Running", "Replica_SQL_Running",
+        "Slave_IO_Running", "Slave_SQL_Running", "Seconds_Behind_Source",
+        "Seconds_Behind_Master", "Last_IO_Errno", "Last_SQL_Errno",
+        "Last_IO_Error", "Last_SQL_Error", "SQL_Delay", "SQL_Remaining_Delay",
+        "Retrieved_Gtid_Set", "Executed_Gtid_Set", "Auto_Position",
+    }
+    visible = [{k: v for k, v in row.items() if k in fields} for row in rows]
+    return format_table_data(visible, "Replication channels")
 
 
 def main(argv: Optional[List[str]] = None):
