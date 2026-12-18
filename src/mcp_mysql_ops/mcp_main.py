@@ -1672,6 +1672,30 @@ async def get_redundant_indexes(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_full_table_scans(by_table: bool = False, limit: RowLimit = 20) -> str:
+    """Rank full-scan indicators by statement digest or table fetches without an index. These are independent summaries."""
+    if by_table:
+        return await _report(
+            "Table fetches without an index",
+            """SELECT object_schema, object_name, count_fetch,
+                      sum_timer_fetch / 1e12 AS fetch_sec
+               FROM performance_schema.table_io_waits_summary_by_index_usage
+               WHERE index_name IS NULL AND count_fetch > 0
+               ORDER BY count_fetch DESC""",
+            limit=limit,
+        )
+    return await _report(
+        "Statement scan indicators",
+        """SELECT schema_name, digest_text, count_star, sum_select_scan,
+                  sum_no_index_used, sum_no_good_index_used, sum_rows_examined
+           FROM performance_schema.events_statements_summary_by_digest
+           WHERE sum_select_scan > 0 OR sum_no_index_used > 0
+           ORDER BY sum_select_scan DESC, sum_rows_examined DESC""",
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

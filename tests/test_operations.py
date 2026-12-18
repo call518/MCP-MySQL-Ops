@@ -142,3 +142,10 @@ async def test_redundant_indexes(setup_env):
     result = await call("get_redundant_indexes")
     assert result and not result.startswith("Error retrieving"), result
     assert "redundant indexes" in result, result
+
+
+async def test_full_table_scans(setup_env):
+    result = await call("get_full_table_scans")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "scan indicators" in result, result
+    assert "Table fetches" in await call("get_full_table_scans", by_table=True)
