@@ -199,3 +199,27 @@ async def test_statement_cpu(setup_env):
     result = await call("get_statement_cpu")
     assert result and not result.startswith("Error retrieving"), result
     assert "Statement CPU" in result, result
+
+
+async def test_server_metrics(setup_env):
+    result = await call("get_server_metrics")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "QPS" in result, result
+
+
+@pytest.mark.parametrize("last_id,questions,reason", [
+    ("a", 9, "reset"), ("b", 12, "changed"),
+])
+async def test_invalid_sample(monkeypatch, last_id, questions, reason):
+    def sample(uuid, value):
+        return [
+            {"server_id": uuid, "metric": name, "value": count}
+            for name, count in {
+                "Questions": value, "Uptime": 20, "Uptime_since_flush_status": 20
+            }.items()
+        ]
+
+    query = AsyncMock(side_effect=[sample("a", 10), sample(last_id, questions)])
+    monkeypatch.setattr(server, "execute_query", query)
+    monkeypatch.setattr(server.asyncio, "sleep", AsyncMock())
+    assert reason in await call("get_server_metrics")

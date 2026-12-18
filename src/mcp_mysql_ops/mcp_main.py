@@ -13,6 +13,8 @@ Key Features:
 """
 
 import argparse
+import asyncio
+import time
 import logging
 import os
 import sys
@@ -1873,6 +1875,60 @@ async def get_statement_cpu(limit: RowLimit = 20) -> str:
            ORDER BY sum_cpu_time DESC""",
         limit=limit,
     )
+
+
+@mcp.tool()
+async def get_server_metrics(
+    interval_seconds: Annotated[int, Field(ge=1, le=60)] = 1,
+) -> str:
+    """Measure global rates over 1–60 seconds, including monitoring traffic. TPS counts instrumented transactions only. Reject observed resets or server changes."""
+    if not 1 <= interval_seconds <= 60:
+        raise ValueError("interval_seconds must be between 1 and 60")
+    sql = """
+        SELECT @@server_uuid AS server_id, variable_name AS metric,
+               variable_value AS value
+        FROM performance_schema.global_status
+        WHERE variable_name IN ('Questions', 'Connections', 'Threads_connected',
+            'Innodb_rows_read', 'Innodb_rows_inserted', 'Innodb_rows_updated',
+            'Innodb_rows_deleted', 'Uptime', 'Uptime_since_flush_status')
+        UNION ALL
+        SELECT @@server_uuid, 'transactions', count_star
+        FROM performance_schema.events_transactions_summary_global_by_event_name
+        WHERE event_name = 'transaction' AND EXISTS (
+            SELECT 1 FROM performance_schema.setup_instruments
+            WHERE name = 'transaction' AND enabled = 'YES'
+        ) AND (SELECT COUNT(*) FROM performance_schema.setup_consumers
+               WHERE name IN ('global_instrumentation', 'thread_instrumentation',
+                              'events_transactions_current') AND enabled = 'YES') = 3
+    """
+    first = await execute_query(sql)
+    start = time.monotonic()
+    await asyncio.sleep(interval_seconds)
+    last = await execute_query(sql)
+    elapsed = time.monotonic() - start
+    if not first or not last:
+        return "No global status samples available"
+    if first[0]["server_id"] != last[0]["server_id"]:
+        return "Server changed during sampling"
+    before = {r["metric"]: int(r["value"]) for r in first}
+    after = {r["metric"]: int(r["value"]) for r in last}
+    if before.keys() != after.keys() or "Questions" not in before:
+        return "Incomplete or inconsistent counter samples"
+    delta = {k: after[k] - before[k] for k in before}
+    connected = delta.pop("Threads_connected", None)
+    if any(value < 0 for value in delta.values()) or any(
+        key not in delta or delta[key] < elapsed - 1.5
+        for key in ("Uptime", "Uptime_since_flush_status")
+    ):
+        return "Counter reset, restart or incomplete uptime sample"
+    rates = {
+        k + "_per_sec": round(value / elapsed, 3)
+        for k, value in delta.items() if not k.startswith("Uptime")
+    }
+    rates["QPS"] = rates.pop("Questions_per_sec")
+    rates["TPS"] = rates.pop("transactions_per_sec", "not collected")
+    rates["connected_change"] = connected
+    return format_table_data([rates], f"Global rates over {elapsed:.3f} seconds")
 
 
 def main(argv: Optional[List[str]] = None):
