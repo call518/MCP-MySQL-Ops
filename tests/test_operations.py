@@ -270,3 +270,63 @@ async def test_disabled_collection(monkeypatch, name):
     result = await call("get_" + name, database_name="testdb")
     assert "Performance Schema" in result
     check.assert_awaited_once_with("testdb")
+
+
+@pytest.mark.parametrize("version,command,receiver,lag", [
+    ((5, 7, 44), "SHOW SLAVE STATUS", "Slave_IO_Running", "Seconds_Behind_Master"),
+    ((8, 0, 21), "SHOW SLAVE STATUS", "Slave_IO_Running", "Seconds_Behind_Master"),
+    ((8, 0, 22), "SHOW REPLICA STATUS", "Replica_IO_Running", "Seconds_Behind_Source"),
+    ((8, 4, 0), "SHOW REPLICA STATUS", "Replica_IO_Running", "Seconds_Behind_Source"),
+])
+async def test_replication_failure(monkeypatch, version, command, receiver, lag):
+    monkeypatch.setattr(
+        server, "ensure_min_supported_version",
+        AsyncMock(return_value=server.MySQLVersion(*version)),
+    )
+    query = AsyncMock(return_value=[{
+        "Channel_Name": "test_channel", receiver: "No", lag: None,
+        "Last_IO_Error": "connection interrupted", "Source_User": "excluded",
+    }])
+    monkeypatch.setattr(server, "execute_query", query)
+    result = await call("get_replication_status")
+    query.assert_awaited_once_with(command)
+    assert "test_channel" in result and "connection interrupted" in result
+    assert f"{receiver}: No" in result and f"{lag}: None" in result
+    assert "excluded" not in result
+
+
+@pytest.mark.parametrize("tool,flag,column", [
+    ("get_slow_log", "include_sql", "sql_text"),
+    ("get_error_log", "include_message", "data"),
+])
+async def test_log_content_requires_opt_in(monkeypatch, tool, flag, column):
+    monkeypatch.setattr(
+        server, "ensure_min_supported_version",
+        AsyncMock(return_value=server.MySQLVersion(8, 4)),
+    )
+    monkeypatch.setattr(
+        server, "execute_single_query",
+        AsyncMock(return_value={"enabled": 1, "output": "FILE,TABLE"}),
+    )
+    query = AsyncMock(return_value=[])
+    monkeypatch.setattr(server, "execute_query", query)
+    await call(tool)
+    assert column not in query.await_args.args[0].split("FROM")[0]
+    await call(tool, **{flag: True})
+    assert column in query.await_args.args[0].split("FROM")[0]
+
+
+async def test_role_expansion_binds_both_accounts(monkeypatch):
+    monkeypatch.setattr(
+        server, "ensure_min_supported_version",
+        AsyncMock(return_value=server.MySQLVersion(8)),
+    )
+    query = AsyncMock(return_value=[])
+    monkeypatch.setattr(server, "execute_query", query)
+    await call(
+        "get_user_privileges", user="o'brien", host="localhost",
+        role="reader", role_host="%",
+    )
+    query.assert_awaited_once_with(
+        "SHOW GRANTS FOR %s@%s USING %s@%s", ["o'brien", "localhost", "reader", "%"]
+    )
