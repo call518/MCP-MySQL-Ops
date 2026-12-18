@@ -161,3 +161,9 @@ async def test_partition_info(setup_env):
     result = await call("get_partition_info", database_name="testdb")
     assert result and not result.startswith("Error retrieving"), result
     assert "Partitions" in result, result
+
+
+async def test_stored_objects(setup_env):
+    result = await call("get_stored_objects", database_name="testdb", include_body=True)
+    assert result and not result.startswith("Error retrieving"), result
+    assert "Stored objects" in result, result

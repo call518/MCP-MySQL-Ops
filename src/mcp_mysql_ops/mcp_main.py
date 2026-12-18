@@ -1730,6 +1730,35 @@ async def get_partition_info(
     )
 
 
+@mcp.tool()
+async def get_stored_objects(
+    database_name: str | None = None, include_body: bool = False, limit: RowLimit = 20
+) -> str:
+    """List routines, triggers and scheduled events. Optionally include visible SQL bodies, which can contain sensitive literals."""
+    body = "definition" if include_body else "NULL"
+    return await _report(
+        "Stored objects",
+        f"""SELECT object_schema, object_name, object_type, definer,
+                   {body} AS sql_body
+            FROM (
+                SELECT routine_schema AS object_schema, routine_name AS object_name,
+                       routine_type AS object_type, definer,
+                       routine_definition AS definition
+                FROM information_schema.routines
+                UNION ALL
+                SELECT trigger_schema, trigger_name, 'TRIGGER', definer, action_statement
+                FROM information_schema.triggers
+                UNION ALL
+                SELECT event_schema, event_name, 'EVENT', definer, event_definition
+                FROM information_schema.events
+            ) objects
+            WHERE (%s IS NULL OR object_schema = %s)
+            ORDER BY object_schema, object_type, object_name""",
+        [database_name, database_name],
+        limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
