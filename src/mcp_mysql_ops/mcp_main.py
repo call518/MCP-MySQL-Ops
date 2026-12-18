@@ -1782,6 +1782,24 @@ async def get_user_privileges(
     return await _report("Account grants", sql, params)
 
 
+@mcp.tool()
+async def get_security_audit(limit: RowLimit = 20) -> str:
+    """Review unlocked accounts with broad static global privileges, anonymous access, wildcard hosts or empty authentication data. External authentication may be valid. Does not expand roles."""
+    return await _report(
+        "security audit",
+        """
+        SELECT user, host, plugin, ssl_type, super_priv, grant_priv, file_priv,
+               create_user_priv, authentication_string = '' AS empty_auth_data
+        FROM mysql.user
+        WHERE account_locked = 'N' AND
+              (user = '' OR host = '%%' OR authentication_string = '' OR super_priv = 'Y'
+               OR grant_priv = 'Y' OR file_priv = 'Y' OR create_user_priv = 'Y')
+        ORDER BY user, host
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

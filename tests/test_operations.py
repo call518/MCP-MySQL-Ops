@@ -175,3 +175,9 @@ async def test_user_privileges(setup_env):
     assert "GRANT" in result, result
     with pytest.raises(ValueError):
         await call("get_user_privileges", user="missing_host")
+
+
+async def test_security_audit(setup_env):
+    result = await call("get_security_audit")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "security audit" in result, result
