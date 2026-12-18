@@ -100,3 +100,9 @@ async def test_gtid_status(setup_env):
     result = await call("get_gtid_status")
     assert result and not result.startswith("Error retrieving"), result
     assert "gtid_mode" in result, result
+
+
+async def test_binary_logs(setup_env):
+    result = await call("get_binary_logs")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "log_bin" in result, result

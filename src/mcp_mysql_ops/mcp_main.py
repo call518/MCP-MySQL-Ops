@@ -1564,6 +1564,26 @@ async def get_gtid_status() -> str:
     )
 
 
+@mcp.tool()
+async def get_binary_logs(limit: RowLimit = 20) -> str:
+    """Show binary log position, retention settings and newest files. Snapshots may differ during rotation."""
+    version = await ensure_min_supported_version()
+    policy = await execute_query(
+        "SHOW GLOBAL VARIABLES WHERE Variable_name IN "
+        "('log_bin','binlog_expire_logs_seconds','expire_logs_days',"
+        "'binlog_expire_logs_auto_purge')"
+    )
+    settings = {r["Variable_name"]: r["Value"] for r in policy}
+    output = format_table_data([settings], "Binary logging")
+    if settings["log_bin"] == "OFF":
+        return output
+    sql = "SHOW BINARY LOG STATUS" if version >= MySQLVersion(8, 4) else "SHOW MASTER STATUS"
+    status = await _report("Position", sql)
+    files = await execute_query("SHOW BINARY LOGS")
+    title = f"Newest {min(limit, len(files))} of {len(files)} binary logs"
+    return "\n".join([output, status, format_table_data(files[-limit:], title)])
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
