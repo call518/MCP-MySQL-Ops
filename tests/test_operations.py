@@ -230,3 +230,9 @@ async def test_ddl_quotes_identifier(monkeypatch):
     monkeypatch.setattr(server, "execute_query", query)
     await call("get_table_ddl", table_name="a`b")
     query.assert_awaited_once_with("SHOW CREATE TABLE `a``b`", database=None)
+
+
+@pytest.mark.parametrize("value", [0, -1, True, "1 SELECT 2"])
+async def test_plan_id(value):
+    with pytest.raises(ValueError):
+        await call("get_query_execution_plan", connection_id=value)

@@ -1947,6 +1947,20 @@ async def get_table_ddl(table_name: str, database_name: str | None = None) -> st
     return format_table_data(rows, "Object definition")
 
 
+@mcp.tool()
+async def get_query_execution_plan(connection_id: int) -> str:
+    """Explain a currently running, explainable statement by MySQL connection ID.
+
+    Use the backend process list ID. The statement may finish before inspection.
+    No SQL input is accepted. Plans may expose query details.
+    """
+    if type(connection_id) is not int or connection_id <= 0:
+        raise ValueError("A positive MySQL connection ID is required")
+    return await _report(
+        "Live execution plan", "EXPLAIN FOR CONNECTION %s", [connection_id]
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

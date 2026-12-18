@@ -432,6 +432,9 @@ def _read_only_of_new_client(port: int) -> int:
 class TestThroughProxySQL:
     @pytest.mark.parametrize("tool_name", TOOL_NAMES)
     async def test_tool_works(self, proxysql_env, tool_name):
+        if tool_name == "get_query_execution_plan":
+            await check_live_plan(proxysql_env[2])
+            return
         result = await _fn(tool_name)(**REQUIRED_ARGS.get(tool_name, {}))
 
         assert_tool_result(result, tool_name)
@@ -489,3 +492,29 @@ async def test_index_observations(setup_env):
 async def test_ddl(setup_env):
     result = await _fn("get_table_ddl")("customers", "testdb")
     assert "CREATE TABLE" in result and "AUTO_INCREMENT" in result
+
+
+async def check_live_plan(port):
+    import aiomysql
+    from tests.conftest import MYSQL_DB, MYSQL_HOST, MYSQL_PASSWORD, MYSQL_USER
+
+    async with aiomysql.connect(
+        host=MYSQL_HOST, port=port, user=MYSQL_USER, password=MYSQL_PASSWORD,
+        db=MYSQL_DB, autocommit=True,
+    ) as conn, conn.cursor() as cursor:
+        task = asyncio.create_task(
+            cursor.execute("SELECT SLEEP(1) FROM customers LIMIT 1")
+        )
+        try:
+            for _ in range(30):
+                await asyncio.sleep(0.02)
+                result = await _fn("get_query_execution_plan")(conn.thread_id())
+                if "customers" in result:
+                    break
+            assert "customers" in result, result
+        finally:
+            await task
+
+
+async def test_live_plan(setup_env):
+    await check_live_plan(setup_env[2])
