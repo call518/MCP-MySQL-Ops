@@ -223,3 +223,10 @@ async def test_invalid_sample(monkeypatch, last_id, questions, reason):
     monkeypatch.setattr(server, "execute_query", query)
     monkeypatch.setattr(server.asyncio, "sleep", AsyncMock())
     assert reason in await call("get_server_metrics")
+
+
+async def test_ddl_quotes_identifier(monkeypatch):
+    query = AsyncMock(return_value=[])
+    monkeypatch.setattr(server, "execute_query", query)
+    await call("get_table_ddl", table_name="a`b")
+    query.assert_awaited_once_with("SHOW CREATE TABLE `a``b`", database=None)

@@ -403,6 +403,7 @@ from mcp_mysql_ops.version_compat import get_mysql_version  # noqa: E402
 TOOL_NAMES = [tool.name for tool in asyncio.run(_mcp_main.mcp.list_tools())]
 # Required arguments; every other parameter keeps its default.
 REQUIRED_ARGS = {
+    "get_table_ddl": {"table_name": "customers"},
     "get_table_schema_info": {"table_name": "customers", "database_name": "testdb"},
 }
 
@@ -483,3 +484,8 @@ async def test_index_observations(setup_env):
     assert "efficient" not in result
     metadata = await get_index_usage_stats("testdb", include_usage=False)
     assert "PRIMARY" in metadata and "count_fetch" not in metadata
+
+
+async def test_ddl(setup_env):
+    result = await _fn("get_table_ddl")("customers", "testdb")
+    assert "CREATE TABLE" in result and "AUTO_INCREMENT" in result

@@ -1931,6 +1931,22 @@ async def get_server_metrics(
     return format_table_data([rates], f"Global rates over {elapsed:.3f} seconds")
 
 
+@mcp.tool()
+async def get_table_ddl(table_name: str, database_name: str | None = None) -> str:
+    """Show CREATE TABLE or VIEW in the specified or connection default database.
+
+    Definitions can include sensitive literals and definer account names.
+    """
+    if not table_name or len(table_name) > 64 or "\x00" in table_name:
+        raise ValueError("Provide a table name of 1 to 64 characters without NUL")
+    # SHOW CREATE TABLE takes an identifier, not a bindable value.
+    identifier = table_name.replace("`", "``")
+    rows = await execute_query(
+        f"SHOW CREATE TABLE `{identifier}`", database=database_name
+    )
+    return format_table_data(rows, "Object definition")
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
