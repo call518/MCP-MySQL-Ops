@@ -1611,6 +1611,23 @@ async def get_error_log(include_message: bool = False, limit: RowLimit = 20) -> 
     )
 
 
+@mcp.tool()
+async def get_slow_log(include_sql: bool = False, limit: RowLimit = 20) -> str:
+    """Read recent mysql.slow_log rows when TABLE logging is enabled. SQL literals are sensitive and require opt-in. Sorting can scan the log."""
+    config = await execute_single_query(
+        "SELECT @@global.slow_query_log AS enabled, @@global.log_output AS output"
+    )
+    if not config["enabled"] or "TABLE" not in config["output"].split(","):
+        return "Slow log TABLE collection is disabled"
+    fields = ", CONVERT(sql_text USING utf8mb4) AS sql_text" if include_sql else ""
+    return await _report(
+        "Slow log",
+        f"SELECT start_time, query_time, lock_time, rows_sent, rows_examined, "
+        f"db, thread_id{fields} FROM mysql.slow_log ORDER BY start_time DESC",
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
