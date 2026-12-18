@@ -40,3 +40,9 @@ async def test_metadata_locks(setup_env):
     result = await call("get_metadata_locks")
     assert result and not result.startswith("Error retrieving"), result
     assert "metadata locks" in result, result
+
+
+async def test_innodb_status(setup_env):
+    result = await call("get_innodb_status")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "INNODB MONITOR OUTPUT" in result, result

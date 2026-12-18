@@ -1412,6 +1412,12 @@ async def get_metadata_locks(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_innodb_status() -> str:
+    """Show the InnoDB monitor snapshot including the latest detected deadlock if retained. May contain SQL and row data."""
+    return await _report("InnoDB monitor", "SHOW ENGINE INNODB STATUS")
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
