@@ -1711,6 +1711,25 @@ async def get_statement_errors(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_partition_info(
+    database_name: str | None = None, limit: RowLimit = 20
+) -> str:
+    """Show partition layout, estimated rows and bytes for partitioned tables across visible schemas or one schema."""
+    return await _report(
+        "Partitions",
+        """SELECT table_schema, table_name, partition_name, subpartition_name,
+                  partition_method, partition_expression, partition_description,
+                  table_rows, data_length, index_length, data_free
+           FROM information_schema.partitions
+           WHERE partition_name IS NOT NULL AND (%s IS NULL OR table_schema = %s)
+           ORDER BY table_schema, table_name, partition_ordinal_position,
+                    subpartition_ordinal_position""",
+        [database_name, database_name],
+        limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

@@ -155,3 +155,9 @@ async def test_statement_errors(setup_env):
     result = await call("get_statement_errors")
     assert result and not result.startswith("Error retrieving"), result
     assert "statement errors" in result, result
+
+
+async def test_partition_info(setup_env):
+    result = await call("get_partition_info", database_name="testdb")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "Partitions" in result, result
