@@ -1829,6 +1829,32 @@ async def get_monitoring_capabilities() -> str:
     return "\n".join([config, consumers, instruments, sources])
 
 
+@mcp.tool()
+async def get_server_health() -> str:
+    """Snapshot connection saturation, running threads, aborts, disk temp tables, row waits and buffer reads. Cumulative values need a baseline."""
+    return await _report(
+        "Server health snapshot",
+        """SELECT @@global.max_connections AS connection_limit,
+                  @@global.read_only AS read_only_mode,
+                  @@performance_schema AS instrumentation,
+                  ROUND(100 * MAX(IF(variable_name = 'Threads_connected',
+                      variable_value, NULL)) / @@global.max_connections, 2)
+                      AS connection_pct,
+                  MAX(IF(variable_name = 'Threads_running', variable_value, NULL))
+                      AS running_threads,
+                  MAX(IF(variable_name = 'Uptime', variable_value, NULL)) AS uptime_sec,
+                  MAX(IF(variable_name = 'Aborted_connects', variable_value, NULL))
+                      AS aborted_connects,
+                  MAX(IF(variable_name = 'Created_tmp_disk_tables', variable_value, NULL))
+                      AS disk_temp_tables,
+                  MAX(IF(variable_name = 'Innodb_row_lock_current_waits',
+                         variable_value, NULL)) AS current_row_waits,
+                  MAX(IF(variable_name = 'Innodb_buffer_pool_reads',
+                         variable_value, NULL)) AS physical_buffer_reads
+           FROM performance_schema.global_status""",
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

@@ -187,3 +187,9 @@ async def test_monitoring_capabilities(setup_env):
     result = await call("get_monitoring_capabilities")
     assert result and not result.startswith("Error retrieving"), result
     assert "Instrumentation" in result, result
+
+
+async def test_server_health(setup_env):
+    result = await call("get_server_health")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "connection_pct" in result, result
