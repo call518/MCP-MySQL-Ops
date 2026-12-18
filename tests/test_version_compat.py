@@ -172,3 +172,15 @@ class TestTableIoStatsQuery:
 ])
 def test_processlist_source(version, expected):
     assert processlist_source(MySQLVersion(*version)) == expected + ".processlist"
+
+
+@pytest.mark.parametrize("order,column", [
+    ("total", "sum_timer_wait"), ("average", "avg_timer_wait"),
+    ("maximum", "max_timer_wait"), ("count", "count_star"),
+])
+async def test_digest_order(order, column):
+    sql = await _mock_version_call(
+        get_slow_queries_query, MySQLVersion(8), "example", order
+    )
+    assert "schema_name = %s" in sql and "example" not in sql
+    assert sql.endswith(f"ORDER BY {column} DESC")

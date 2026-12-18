@@ -128,7 +128,7 @@ async def get_mysql_version(database: str = None) -> Optional[MySQLVersion]:
     return version
 
 
-async def get_slow_queries_query(database: str = None) -> str:
+async def get_slow_queries_query(database: str = None, sort_by: str = "total") -> str:
     """Get version-compatible slow queries query from Performance Schema.
     
     Args:
@@ -145,7 +145,9 @@ async def get_slow_queries_query(database: str = None) -> str:
     # Base query for slow queries
     base_query = """
     SELECT 
-        digest_text as query,
+        schema_name, digest, digest_text as query,
+        max_timer_wait/1000000000000 as max_time_sec,
+        sum_errors, sum_warnings, sum_no_index_used, sum_created_tmp_disk_tables,
         count_star as exec_count,
         sum_timer_wait/1000000000000 as total_time_sec,
         avg_timer_wait/1000000000000 as avg_time_sec,
@@ -155,10 +157,16 @@ async def get_slow_queries_query(database: str = None) -> str:
         last_seen
     FROM performance_schema.events_statements_summary_by_digest 
     WHERE digest_text IS NOT NULL
-    ORDER BY sum_timer_wait DESC
     """
-    
-    return base_query
+    if database:
+        base_query += " AND schema_name = %s"
+    order = {
+        "total": "sum_timer_wait",
+        "average": "avg_timer_wait",
+        "maximum": "max_timer_wait",
+        "count": "count_star",
+    }[sort_by]
+    return base_query + f" ORDER BY {order} DESC"
 
 
 async def get_table_io_stats_query(database: str = None) -> str:

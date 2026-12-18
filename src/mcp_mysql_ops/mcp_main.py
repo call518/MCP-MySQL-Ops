@@ -1159,56 +1159,32 @@ async def get_connection_info(database_name: Optional[str] = None) -> str:
 
 
 @mcp.tool()
-async def get_slow_queries(database_name: Optional[str] = None, limit: int = 20) -> str:
-    """
-    [Tool Purpose]: Get slow queries from Performance Schema
-    
-    [Exact Functionality]:
-    - Show slowest queries with execution statistics
-    - Display query text, execution count, and timing information
-    - Show rows examined and returned
-    - Order by total execution time
-    
-    [Required Use Cases]:
-    - When user requests "slow queries", "performance analysis", "query optimization"
-    - When diagnosing performance issues
-    - When identifying problematic queries
-    
-    Args:
-        database_name: Database name to connect to (uses default if omitted)
-        limit: Maximum number of queries to return (default: 20)
-    
-    Returns:
-        Formatted string with slow query information
+async def get_slow_queries(
+    database_name: Optional[str] = None,
+    limit: int = 20,
+    sort_by: Literal["total", "average", "maximum", "count"] = "total",
+) -> str:
+    """Rank cumulative Performance Schema statement digests, including fast SQL.
+
+    Filter by default schema with database_name (all if omitted). Sort by
+    total, average or maximum execution time, or count. Return up to limit rows.
     """
     try:
         # Check if Performance Schema is enabled
         if not await check_performance_schema_enabled():
             return "Performance Schema is not enabled. Cannot retrieve slow query data."
         
-        query = await get_slow_queries_query(database=database_name)
-        query += " LIMIT %s"
-
-        result = await execute_query(query, [limit], database=database_name)
-        
+        query = await get_slow_queries_query(database_name, sort_by)
+        params = [database_name, limit] if database_name else [limit]
+        result = await execute_query(query + " LIMIT %s", params, database=database_name)
         if not result:
-            return "No slow query data found"
-        
-        # Format the results for better readability
+            return "No statement digests found"
         for row in result:
-            # Format query text to be more readable
-            if row.get('query'):
-                query_text = row['query']
-                if len(query_text) > 100:
-                    row['query'] = query_text[:97] + "..."
-                else:
-                    row['query'] = query_text
-            
             # Format timing columns
-            row['total_time'] = format_duration(row.get('total_time_sec', 0))
-            row['avg_time'] = format_duration(row.get('avg_time_sec', 0))
+            row['total_time'] = format_duration(row.get('total_time_sec'))
+            row['avg_time'] = format_duration(row.get('avg_time_sec'))
             
-        return format_table_data(result, f"Top {limit} Slow Queries")
+        return format_table_data(result, f"Top {limit} statement digests by {sort_by}")
         
     except Exception as e:
         logger.error(f"Failed to get slow queries: {e}")
