@@ -518,3 +518,39 @@ async def check_live_plan(port):
 
 async def test_live_plan(setup_env):
     await check_live_plan(setup_env[2])
+
+
+async def test_contended_locks(setup_env):
+    import aiomysql
+
+    from tests.conftest import MYSQL_DB, MYSQL_HOST, MYSQL_PASSWORD, MYSQL_USER
+
+    config = dict(
+        host=MYSQL_HOST, port=setup_env[2], user=MYSQL_USER,
+        password=MYSQL_PASSWORD, db=MYSQL_DB, autocommit=False,
+    )
+    sql = "SELECT id FROM customers WHERE id = 1 FOR UPDATE"
+    async with (
+        aiomysql.connect(**config) as holder,
+        aiomysql.connect(**config) as waiter,
+        holder.cursor() as first,
+        waiter.cursor() as second,
+    ):
+        await first.execute(sql)
+        assert await first.fetchone()
+        task = asyncio.create_task(second.execute(sql))
+        try:
+            for _ in range(30):
+                await asyncio.sleep(0.05)
+                pairs = await _fn("get_lock_waits")()
+                if f"blocking_pid: {holder.thread_id()}" in pairs:
+                    break
+            assert f"blocking_pid: {holder.thread_id()}" in pairs, pairs
+            assert f"waiting_pid: {waiter.thread_id()}" in pairs
+            locks = await get_lock_monitoring("testdb")
+            assert "WAITING" in locks and "GRANTED" in locks, locks
+            assert "customers" not in await get_lock_monitoring("mysql")
+        finally:
+            await holder.rollback()
+            await task
+            await waiter.rollback()
