@@ -1489,6 +1489,22 @@ async def get_wait_events(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_file_io_stats(limit: RowLimit = 20) -> str:
+    """Rank files by cumulative wait and show physical file instrumentation counters."""
+    return await _report(
+        "file io stats",
+        """
+        SELECT file_name, event_name, count_read, count_write,
+               sum_number_of_bytes_read, sum_number_of_bytes_write,
+               sum_timer_wait / 1e12 AS wait_sec
+        FROM performance_schema.file_summary_by_instance
+        ORDER BY sum_timer_wait DESC
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

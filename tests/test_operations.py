@@ -70,3 +70,9 @@ async def test_wait_events(setup_env):
     result = await call("get_wait_events")
     assert result and not result.startswith("Error retrieving"), result
     assert "wait events" in result, result
+
+
+async def test_file_io_stats(setup_env):
+    result = await call("get_file_io_stats")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "file io stats" in result, result
