@@ -1473,6 +1473,22 @@ async def get_connection_summary(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_wait_events(limit: RowLimit = 20) -> str:
+    """Rank cumulative non-idle Performance Schema waits by total seconds."""
+    return await _report(
+        "wait events",
+        """
+        SELECT event_name, count_star, sum_timer_wait / 1e12 AS total_sec,
+               max_timer_wait / 1e12 AS max_sec
+        FROM performance_schema.events_waits_summary_global_by_event_name
+        WHERE event_name <> 'idle' AND count_star > 0
+        ORDER BY sum_timer_wait DESC
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

@@ -64,3 +64,9 @@ async def test_connection_summary(setup_env):
     result = await call("get_connection_summary")
     assert result and not result.startswith("Error retrieving"), result
     assert "sessions" in result, result
+
+
+async def test_wait_events(setup_env):
+    result = await call("get_wait_events")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "wait events" in result, result
