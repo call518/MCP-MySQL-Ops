@@ -1800,6 +1800,35 @@ async def get_security_audit(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_monitoring_capabilities() -> str:
+    """Inspect visible diagnostic sources, consumers and instrumentation. Visibility does not establish all required privileges."""
+    version = await ensure_min_supported_version()
+    config = await _report(
+        f"MySQL {version}, process list: {processlist_source(version)}",
+        "SELECT @@performance_schema AS performance_schema, CURRENT_USER() AS account",
+    )
+    consumers = await _report(
+        "Consumers", "SELECT name, enabled FROM performance_schema.setup_consumers"
+    )
+    instruments = await _report(
+        "Instrumentation",
+        """SELECT SUBSTRING_INDEX(name, '/', 1) AS family, COUNT(*) AS total,
+                  SUM(enabled = 'YES') AS enabled_count, SUM(timed = 'YES') AS timed_count
+           FROM performance_schema.setup_instruments GROUP BY family""",
+    )
+    sources = await _report(
+        "Visible sources",
+        """SELECT table_schema, table_name FROM information_schema.tables
+           WHERE table_schema IN ('sys', 'performance_schema', 'information_schema')
+           AND table_name IN ('error_log', 'innodb_lock_waits', 'data_locks',
+           'metadata_locks', 'schema_redundant_indexes', 'innodb_trx',
+           'replication_group_members', 'events_statements_summary_by_digest',
+           'table_io_waits_summary_by_index_usage', 'processlist')""",
+    )
+    return "\n".join([config, consumers, instruments, sources])
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

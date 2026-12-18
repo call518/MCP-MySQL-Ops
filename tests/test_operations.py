@@ -181,3 +181,9 @@ async def test_security_audit(setup_env):
     result = await call("get_security_audit")
     assert result and not result.startswith("Error retrieving"), result
     assert "security audit" in result, result
+
+
+async def test_monitoring_capabilities(setup_env):
+    result = await call("get_monitoring_capabilities")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "Instrumentation" in result, result
