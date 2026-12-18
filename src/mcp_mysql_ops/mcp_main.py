@@ -1552,6 +1552,18 @@ async def get_group_replication_status() -> str:
     )
 
 
+@mcp.tool()
+async def get_gtid_status() -> str:
+    """Show configured GTID mode, consistency and executed and purged GTID sets."""
+    return await _report(
+        "GTID",
+        """SELECT @@global.gtid_mode AS gtid_mode,
+                  @@global.enforce_gtid_consistency AS enforce_gtid_consistency,
+                  @@global.gtid_executed AS executed_set,
+                  @@global.gtid_purged AS purged_set""",
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
