@@ -39,6 +39,17 @@ MYSQL_HOST = "127.0.0.1"
 WAIT_TIMEOUT_SEC = 180
 
 
+@pytest.hookimpl(tryfirst=True)
+def pytest_collection_modifyitems(items: list[pytest.Item]) -> None:
+    """Mark direct and indirect Docker fixture users before pytest applies -m."""
+    for item in items:
+        if (
+            isinstance(item, pytest.Function)
+            and "docker_compose_mysql" in item.fixturenames
+        ):
+            item.add_marker(pytest.mark.integration)
+
+
 def _is_mysql_available(port: int) -> bool:
     """TCP-level check: MySQL is listening."""
     try:
@@ -136,6 +147,13 @@ def docker_compose_mysql():
         print("[conftest] Cleanup complete.")
 
 
+def _unavailable(message: str) -> None:
+    """GitHub Actions starts all six services. A missing one invalidates the run."""
+    if os.getenv("GITHUB_ACTIONS") == "true":
+        pytest.fail(message)
+    pytest.skip(message)
+
+
 def is_mysql_available(port: int) -> bool:
     """Check if a MySQL instance is reachable (for skipping unavailable versions)."""
     return _is_mysql_available(port)
@@ -153,7 +171,7 @@ def mysql_config(request: pytest.FixtureRequest, docker_compose_mysql):
     """
     major, minor, port = request.param
     if not is_mysql_available(port):
-        pytest.skip(f"MySQL {major}.{minor} not available on port {port}")
+        _unavailable(f"MySQL {major}.{minor} not available on port {port}")
     return major, minor, port
 
 
@@ -197,12 +215,12 @@ def proxysql_env(monkeypatch: pytest.MonkeyPatch, mysql_config):
     """Point the MCP tools at the ProxySQL in front of each MySQL instance.
 
     Yields (major, minor, mysql_port, proxysql_port); skips when the ProxySQL
-    service is not reachable.
+    service is not reachable locally and fails on GitHub Actions.
     """
     major, minor, port = mysql_config
     proxysql_port = PROXYSQL_PORTS[port]
     if not is_mysql_available(proxysql_port):
-        pytest.skip(
+        _unavailable(
             f"ProxySQL for MySQL {major}.{minor} not available on port "
             f"{proxysql_port}"
         )

@@ -521,33 +521,32 @@ python -m mcp_mysql_ops --type streamable-http --host 127.0.0.1 --port 8000
 
 ### Running Tests
 
-Two test suites are available:
-
-| Suite | File | Requires Docker |
-|-------|------|----------------|
-| Unit tests (version compatibility logic) | `tests/test_version_compat.py` | No |
-| Integration tests (all tools × MySQL 5.7 / 8.0 / 8.4) | `tests/test_tools_integration.py`, `tests/test_operations.py` | Yes |
-
-#### Run everything with a single command
-
-`uv run pytest` automatically starts the Docker test containers (MySQL 5.7, 8.0, 8.4), waits for them to be fully initialized (schema + seed data + Performance Schema), runs all tests, then tears everything down.
+Run from the Git checkout. Pytest discovers tests under `tests/`. Both CI
+jobs use the same discovery with complementary markers. Unit tests include
+transport and local Markdown link checks. Integration tests use MySQL 5.7,
+8.0 and 8.4 directly and through ProxySQL.
 
 ```bash
-# Install dev dependencies (one-time)
+# Install development dependencies once
 uv sync --extra dev
 
-# Run all tests (unit + integration) — Docker is managed automatically
-uv run pytest -v
+# All tests, including Docker integration tests
+uv run pytest -ra
 
-# Unit tests only (no Docker needed)
-uv run pytest tests/test_version_compat.py -v
+# Unit tests only, without Docker
+uv run pytest -m "not integration" -ra
 
 # Integration tests only
-uv run pytest tests/test_operations.py tests/test_tools_integration.py -v
+uv run pytest -m integration -ra
 
-# Run against a specific MySQL version only
-uv run pytest -v -k MySQL8.0
+# Select one MySQL version
+uv run pytest -m integration -k MySQL8.0 -ra
 ```
+
+Pytest starts and removes the test stack when needed. With an existing
+stack, check the `-ra` summary for skipped services. Missing MySQL or ProxySQL
+services fail the corresponding checks on GitHub Actions.
+See [test discovery and documentation checks](docs/development.md#local-checks).
 
 > **Note**: Docker must be running. The test stack uses ports `3357` (MySQL 5.7), `3380` (8.0), and `3384` (8.4) on `127.0.0.1`.
 >

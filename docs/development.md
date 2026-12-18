@@ -12,6 +12,17 @@ python -m json.tool mcpb/manifest.json
 python -m json.tool mcp-config.json.http
 ```
 
+Run `uv run pytest -m "not integration" -ra` for unit tests and
+`uv run pytest -m integration -ra` for integration tests. Both CI jobs
+discover the entire suite. Tests requesting `docker_compose_mysql` directly
+or via another fixture are marked automatically. Use `@pytest.mark.integration`
+for other integration tests. No CI file list needs updating.
+
+The unit suite uses Git to find tracked and unignored new Markdown files.
+It checks local Markdown links, images, heading fragments and explicit HTML
+anchors, including links in tables. It skips external URLs and code examples.
+Run `uv run pytest tests/test_markdown_links.py -q` for this check alone.
+
 Integration tests start dedicated MySQL 5.7, 8.0, and 8.4 containers and a
 ProxySQL 3.0 container in front of each, then run the tools both directly and
 through ProxySQL. Docker must be available to run them. To start the same

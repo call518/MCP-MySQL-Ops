@@ -179,16 +179,31 @@ SELECT BENCHMARK(50000, SHA2('monitoring-test', 256)), SLEEP(1.1);
 
 ## 개발과 테스트
 
-저장소에서 개발 의존성을 설치한 뒤 전체 또는 필요한 테스트를 선택합니다.
-전체·통합 테스트는 Docker가 필요합니다. MySQL 5.7, 8.0, 8.4 및 ProxySQL을 사용합니다.
+Git 저장소에서 개발 의존성을 설치한 뒤 전체 또는 필요한 테스트를 선택합니다.
+pytest와 CI 모두 `tests/`에서 테스트를 자동 탐색합니다. 단위 테스트에는 전송 방식과
+Markdown 내부 링크 검사가 포함됩니다. 전체·통합 테스트는 Docker에서 MySQL 5.7, 8.0, 8.4를
+직접 연결과 ProxySQL 경유로 검사합니다.
 
 ```bash
+# 최초 개발 의존성 설치
 uv sync --extra dev
-uv run pytest -v
-uv run pytest tests/test_version_compat.py -v
-uv run pytest tests/test_operations.py tests/test_tools_integration.py -v
-uv run pytest -v -k MySQL8.0
+
+# 전체 테스트
+uv run pytest -ra
+
+# 단위 테스트만 실행 (Docker 불필요)
+uv run pytest -m "not integration" -ra
+
+# 통합 테스트만 실행
+uv run pytest -m integration -ra
+
+# 특정 MySQL 버전만 선택
+uv run pytest -m integration -k MySQL8.0 -ra
 ```
+
+pytest는 필요할 때 테스트 환경을 시작하고 정리합니다. 이미 실행 중인 환경을 재사용할 때는
+`-ra` 요약에서 건너뛴 항목을 확인하세요. GitHub Actions에서 MySQL이나 ProxySQL에
+접근할 수 없으면 해당 검사가 실패합니다.
 
 테스트용 로컬 포트는 3357, 3380, 3384와 6357, 6380, 6384입니다.
 [개발 안내](docs/development.ko.md) · [보안 정책](SECURITY.md) · [MIT 라이선스](LICENSE)

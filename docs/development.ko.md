@@ -16,6 +16,16 @@ python -m json.tool mcpb/manifest.json
 python -m json.tool mcp-config.json.http
 ```
 
+단위 테스트는 `uv run pytest -m "not integration" -ra`, 통합 테스트는
+`uv run pytest -m integration -ra`로 실행합니다. 두 CI 작업 모두 전체 테스트를 탐색합니다.
+`docker_compose_mysql` 픽스처를 직접 또는 다른 픽스처를 통해 사용하는 테스트는 자동으로
+통합 테스트로 분류됩니다. 그 밖의 통합 테스트에는 `@pytest.mark.integration`을 지정합니다.
+새 테스트 파일을 CI에 따로 등록할 필요가 없습니다.
+
+단위 테스트는 Git이 추적하는 Markdown 문서와 무시되지 않은 새 문서를 대상으로
+표 안의 링크를 포함한 로컬 링크, 이미지, 제목 및 명시적 HTML 앵커를 검사합니다.
+외부 URL과 코드 예시는 제외합니다. 이 검사만 실행하려면 `uv run pytest tests/test_markdown_links.py -q`를 사용하세요.
+
 통합 테스트는 MySQL 5.7, 8.0, 8.4와 각 서버 앞에 ProxySQL 3.0을 실행합니다.
 도구를 MySQL에 직접 연결하거나 ProxySQL을 거쳐 호출합니다. Docker가 필요합니다.
 테스트가 직접 시작한 환경은 종료할 때 정리합니다. 같은 환경을 수동으로 시작하려면 다음 명령을 사용합니다.

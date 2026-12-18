@@ -15,9 +15,10 @@ dependencies = [
 
 [project.optional-dependencies]
 dev = [
+    "markdown-it-py>=4.0.0",
     "pytest>=7.0.0",
     "pytest-asyncio>=0.21.0",
-    "PyYAML>=6.0.3"
+    "PyYAML>=6.0.3",
 ]
 
 [project.scripts]
@@ -26,6 +27,7 @@ mcp-mysql-ops = "mcp_mysql_ops.mcp_main:main"
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
 testpaths = ["tests"]
+markers = ["integration: requires the Docker MySQL test stack"]
 
 [build-system]
 requires = ["setuptools>=83.0.0", "wheel", "setuptools-scm"]
