@@ -34,7 +34,7 @@ Understand storage usage and plan for growth:
 
 ```
 "Show database storage usage across all databases"
-"Which tables have grown the most in size?"
+"Compare estimated database size with the snapshot I supplied."
 "Analyze storage efficiency and data/index ratios"
 "Display comprehensive size analysis for the inventory database"
 ```

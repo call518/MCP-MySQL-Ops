@@ -19,8 +19,9 @@ credentials to `.env`, MCP configuration templates, documentation, or images.
 
 Read-only access rests on three layers:
 
-1. Tools send only predefined `SELECT` and `SHOW` statements, and tool
-   arguments reach SQL only as bound parameters.
+1. Tools use predefined `SELECT`, `SHOW` and `EXPLAIN FOR CONNECTION` statements.
+   Values are bound. Sort options select fixed SQL fragments. Table names for
+   SHOW CREATE TABLE are quoted with embedded backticks doubled.
 2. Every connection runs `SET SESSION TRANSACTION READ ONLY` first. MySQL then
    rejects `INSERT`, `UPDATE`, `DELETE`, `CREATE`/`ALTER`/`DROP`/`TRUNCATE
    TABLE`, `CREATE USER`, and `SELECT ... FOR UPDATE` with error 1792. This
@@ -30,7 +31,17 @@ Read-only access rests on three layers:
 
 ### Least-privilege account
 
-Every tool works with this account:
+Start with only the grants needed by the selected tools. The example
+covers common metadata and session checks. Use a restricted host pattern.
+Additional diagnostics may require the following access.
+
+- Replication and binary log status require `REPLICATION CLIENT` or equivalent.
+- Wait pairs and redundant index candidates need access to the corresponding
+  `sys` views and underlying sources. InnoDB monitoring and inspecting other
+  sessions can require `PROCESS`.
+- Table log access needs `SELECT` on `mysql.slow_log`. View definitions can
+  require `SHOW VIEW`. Showing another account's grants requires access to the
+  MySQL grant tables. Avoid broad grants just to enable a diagnostic.
 
 ```sql
 CREATE USER 'mcp_ro'@'%' IDENTIFIED BY '<PASSWORD>';
@@ -43,7 +54,7 @@ GRANT SELECT ON mysql.user TO 'mcp_ro'@'%';
 
 | Privilege | Without it |
 | --- | --- |
-| `SELECT` on `MYSQL_DATABASE` | Every tool fails with error 1044, because each connection opens that database. |
+| `SELECT` on `MYSQL_DATABASE` | Connections opening that database may fail with error 1044. |
 | `SELECT` on `performance_schema.*` | `get_slow_queries`, `get_table_io_stats`, and `get_lock_monitoring` (MySQL 8.0+) fail with error 1142. |
 | `PROCESS` | `get_active_connections` and `get_connection_info` show only the account's own sessions. |
 | `SELECT` on `mysql.user` | `get_user_list` fails with error 1142. |
@@ -53,8 +64,7 @@ GRANT SELECT ON mysql.user TO 'mcp_ro'@'%';
 hashes inside its SQL, so they never leave MySQL. Omit either privilege if the
 tools that need it are not required.
 
-These results were checked against the MySQL 5.7, 8.0, and 8.4 test containers
-in `tests/docker`, not against Amazon RDS or Aurora.
+The local MySQL test matrix does not establish managed-service privileges.
 
 ## Transport
 

@@ -63,7 +63,7 @@ Our MCP server handles sensitive database operations. Key security areas include
 ### 🛡️ Built-in Security Features
 
 - **Read-only Operations**: All tools perform read-only database operations, and every connection runs `SET SESSION TRANSACTION READ ONLY`
-- **Input Validation**: Query parameters are validated and sent to MySQL as bound parameters
+- **Input Validation**: Values use bound parameters, options select fixed SQL and SHOW CREATE TABLE identifiers use backtick quoting
 - **Credential Masking**: Passwords and sensitive data are masked in logs/outputs
 - **Least Privilege**: Works with a read-only account; see the [required grants](docs/configuration.md#least-privilege-account)
 - **Version Compatibility**: Secure handling across supported MySQL 5.7.9, 8.0, and 8.4 releases

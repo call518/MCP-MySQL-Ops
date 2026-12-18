@@ -12,6 +12,8 @@
 
 ---
 
+[한국어](README.ko.md)
+
 ## What is MCP-MySQL-Ops?
 
 MCP-MySQL-Ops lets Claude Desktop, OpenWebUI, and other MCP clients inspect a
@@ -157,22 +159,20 @@ troubleshooting.
 
 ## Overview
 
-You are working with the **MCP MySQL Operations Server**, a powerful tool that provides comprehensive MySQL database monitoring and analysis capabilities through natural language queries. This server offers **19 specialized tools** for database administration, performance monitoring, and system analysis. Leverages MySQL's Performance Schema and Information Schema for deep insights into database operations and performance metrics.
-
----
+This source tree registers **49 read-only tools**. Published releases may have a different inventory.
 
 ## Features
 
-- ✅ **Zero Configuration**: Works with MySQL 5.7.9+ and 8.0+ out-of-the-box with automatic version detection.
+- ✅ **Version detection** for supported MySQL releases.
 - ✅ **Natural Language**: Ask questions like "Show me slow queries" or "Analyze table sizes."
-- ✅ **Production Safe**: Read-only operations, AWS RDS/Aurora MySQL compatible with regular user permissions.
+- ✅ **Read-only sessions** with tool-specific access requirements.
 - ✅ **Performance Schema Integration**: Advanced query analytics using MySQL's built-in Performance Schema.
 - ✅ **Comprehensive Database Monitoring**: Storage engine analysis, connection monitoring, and performance insights.
 - ✅ **Smart Query Analysis**: Query performance identification using Performance Schema statistics.
 - ✅ **Schema & Structure Discovery**: Database structure exploration with detailed table and index analysis.
 - ✅ **Storage Engine Intelligence**: InnoDB monitoring, table optimization recommendations.
 - ✅ **Multi-Database Operations**: Seamless cross-database analysis and monitoring.
-- ✅ **Enterprise-Ready**: Safe read-only operations with AWS RDS/Aurora MySQL compatibility.
+- ✅ **Replication monitoring** for visible channels.
 - ✅ **Developer-Friendly**: Simple codebase for easy customization and tool extension.
 
 ### 🔧 **Advanced Capabilities**
@@ -180,7 +180,7 @@ You are working with the **MCP MySQL Operations Server**, a powerful tool that p
 - Real-time connection and process monitoring.
 - Storage engine status and optimization analysis.
 - Database capacity and table size analysis.
-- Index usage and efficiency tracking.
+- Index usage and redundancy analysis.
 
 ## Tool Usage Examples
 
@@ -445,7 +445,7 @@ This MCP server supports two connection modes: **stdio** (traditional) and **str
 | `FASTMCP_HOST` | HTTP server bind address (0.0.0.0 for all interfaces) | `127.0.0.1` | `0.0.0.0` |
 | `FASTMCP_PORT` | HTTP server port for MCP communication | `8000` | `8000` |
 | `REMOTE_AUTH_ENABLE` | Enable Bearer token authentication for streamable-http mode. **If undefined/empty, defaults to `false`**. Accepts: true/false, 1/0, yes/no, on/off (case insensitive) | `false` | `false` |
-| `REMOTE_SECRET_KEY` | Secret key for Bearer token authentication. **If undefined/empty, authentication will be disabled even if `REMOTE_AUTH_ENABLE=true`**. Recommended: 32+ character random string | `""` (empty) | `your-secret-key-here` |
+| `REMOTE_SECRET_KEY` | Secret key for Bearer token authentication. **HTTP startup stops if authentication is enabled without a key**. Recommended: 32+ character random string | `""` (empty) | `your-secret-key-here` |
 | `MYSQL_HOST` | MySQL server hostname or IP address | `127.0.0.1` | `host.docker.internal` |
 | `MYSQL_PORT` | MySQL server port number | `3306` | `13306` |
 | `MYSQL_USER` | Username for MySQL server authentication | `root` | `root` |
@@ -472,8 +472,7 @@ cp .env.example .env
 - Authentication is **only enabled** when both conditions are met:
   1. `REMOTE_AUTH_ENABLE` is explicitly set to a truthy value (true/1/yes/on)
   2. `REMOTE_SECRET_KEY` is set to a non-empty string
-- If either condition fails, the server runs **without authentication**
-- This ensures safe defaults and prevents accidental authentication bypass
+- With authentication enabled and no secret, HTTP startup stops. With authentication disabled, HTTP requests need no token.
 
 **Example configurations:**
 ```bash
@@ -484,7 +483,7 @@ REMOTE_AUTH_ENABLE=""           # empty string
 
 # Authentication enabled (requires both)
 REMOTE_AUTH_ENABLE=true         # or 1, yes, on
-REMOTE_SECRET_KEY=my-secret-key # non-empty string
+REMOTE_SECRET_KEY="<RANDOM_SECRET>"
 ```
 
 ---
@@ -526,7 +525,7 @@ Two test suites are available:
 | Suite | File | Requires Docker |
 |-------|------|----------------|
 | Unit tests (version compatibility logic) | `tests/test_version_compat.py` | No |
-| Integration tests (all tools × MySQL 5.7 / 8.0 / 8.4) | `tests/test_tools_integration.py` | Yes |
+| Integration tests (all tools × MySQL 5.7 / 8.0 / 8.4) | `tests/test_tools_integration.py`, `tests/test_operations.py` | Yes |
 
 #### Run everything with a single command
 
@@ -543,10 +542,10 @@ uv run pytest -v
 uv run pytest tests/test_version_compat.py -v
 
 # Integration tests only
-uv run pytest tests/test_tools_integration.py -v
+uv run pytest tests/test_operations.py tests/test_tools_integration.py -v
 
 # Run against a specific MySQL version only
-uv run pytest -v -k MySQL80
+uv run pytest -v -k MySQL8.0
 ```
 
 > **Note**: Docker must be running. The test stack uses ports `3357` (MySQL 5.7), `3380` (8.0), and `3384` (8.4) on `127.0.0.1`.
@@ -605,50 +604,45 @@ Similar to the [MCP-PostgreSQL-Ops](https://github.com/call518/MCP-PostgreSQL-Op
 
 ## Tool Compatibility Matrix
 
-> **Automatic Adaptation:** All tools work transparently across supported versions - no configuration needed!
+MySQL 5.7.9+ and 8.0+ are project targets. Connection tools fall back to
+Information Schema before 5.7.39 or 8.0.22 in their respective series.
+Availability depends on privileges, installed components and instrumentation.
+The three database overview and cross-database helper functions are internal.
 
-### 🟢 **Professional MySQL Tools (19 Tools Available)**
+| Registered tools | Scope and limits |
+| --- | --- |
+| `get_server_info`, `get_mysql_config`, `get_monitoring_capabilities` | Server version, configuration, visible sources and instrumentation |
+| `get_server_status`, `get_server_health`, `get_server_metrics` | Global status by default, health snapshot and 1–60 second rates including monitoring traffic. Session scope describes a fresh connection. |
+| `get_active_connections`, `get_connection_info`, `get_connection_summary` | Active and idle sessions, current state duration and connection distribution |
+| `get_transactions`, `get_lock_monitoring`, `get_lock_waits`, `get_metadata_locks` | Open InnoDB transactions, data locks, blocking pairs and metadata requests. MySQL 5.7 reports only contended data locks. |
+| `get_innodb_status`, `get_innodb_metrics`, `get_buffer_pool_stats` | Engine monitor including retained deadlock details, metric availability and buffer pool pages |
+| `get_database_list`, `get_current_database_info`, `get_table_list`, `get_table_schema_info` | Visible databases, default database details, tables, columns, indexes and foreign keys |
+| `get_table_ddl`, `get_partition_info`, `get_stored_objects` | Table or view definitions, partitions and stored objects. Set include_body to inspect visible SQL bodies. |
+| `get_database_size_info`, `get_table_size_info`, `get_tablespace_info`, `get_storage_growth` | Estimated DB and table sizes, tablespace allocation and change since a previous snapshot for the same server and DB |
+| `get_index_usage_stats`, `get_unused_indexes`, `get_redundant_indexes` | Cardinality, observed fetches per index repeated for each column, zero-fetch and redundant candidates |
+| `get_slow_queries`, `get_slow_log` | Digests ranked by total, average, maximum or count. Log access requires active TABLE logging and mysql.slow_log access. |
+| `get_query_execution_plan`, `get_full_table_scans`, `get_statement_errors`, `get_statement_cpu` | Live EXPLAIN by backend connection ID, scan indicators, errors and CPU by digest. CPU requires 8.0.28+ and events_statements_cpu. |
+| `get_table_io_stats`, `get_file_io_stats`, `get_wait_events`, `get_memory_usage` | Table and file I/O, cumulative waits and instrumented memory globally or by thread |
+| `get_user_list`, `get_user_privileges`, `get_security_audit` | Account settings, SHOW GRANTS with optional role expansion on 8+, and review of selected static privileges and account risks |
+| `get_replication_status`, `get_group_replication_status`, `get_gtid_status` | Replication channel status, errors and delay, group members and GTID sets |
+| `get_binary_logs`, `get_backup_readiness`, `get_error_log` | Binary log files, position and retention, durability settings and recent Performance Schema errors (8.0.22+) |
 
-| Tool Name | MySQL Versions | Features | Information Source |
-|-----------|---------------|----------|-------------------|
-| `get_server_info` | MySQL 5.7.9+ / 8.0+ | ✅ Server version, configuration, status variables | `SHOW VERSION`, `INFORMATION_SCHEMA` |
-| `get_database_list` | MySQL 5.7.9+ / 8.0+ | ✅ Database sizes, character sets, collations | `INFORMATION_SCHEMA.SCHEMATA`, `information_schema.tables` |
-| `get_table_list` | MySQL 5.7.9+ / 8.0+ | ✅ Table information, storage engines, row counts | `INFORMATION_SCHEMA.TABLES` |
-| `get_table_schema_info` | MySQL 5.7.9+ / 8.0+ | ✅ Columns, indexes, constraints, foreign keys | `INFORMATION_SCHEMA.COLUMNS`, `INFORMATION_SCHEMA.STATISTICS` |
-| `get_database_overview` | MySQL 5.7.9+ / 8.0+ | ✅ Database summary, table counts, sizes | `INFORMATION_SCHEMA.TABLES`, aggregated statistics |
-| `get_user_list` | MySQL 5.7.9+ / 8.0+ | ✅ MySQL users, hosts, privileges, account status | `mysql.user`, `INFORMATION_SCHEMA.USER_PRIVILEGES` |
-| `get_active_connections` | MySQL 5.7.9+ / 8.0+ | ✅ Active connections, connection details, process list | `performance_schema.processlist` |
-| `get_server_status` | MySQL 5.7.9+ / 8.0+ | ✅ Server status variables, performance counters | `SHOW STATUS`, system status variables |
-| `get_table_size_info` | MySQL 5.7.9+ / 8.0+ | ✅ Table sizes, index sizes, data/index ratios | `INFORMATION_SCHEMA.TABLES` (DATA_LENGTH, INDEX_LENGTH) |
-| `get_database_size_info` | MySQL 5.7.9+ / 8.0+ | ✅ Database sizes, storage usage analysis | Aggregated `INFORMATION_SCHEMA.TABLES` data |
-| `get_index_usage_stats` | MySQL 5.7.9+ / 8.0+ | ✅ Index usage, cardinality, efficiency analysis | `INFORMATION_SCHEMA.STATISTICS`, `SHOW INDEX` |
-
-### 🚀 **Performance Schema Enhanced Tools (8 Additional Tools)**
-
-| Tool Name | MySQL Versions | Features | Information Source |
-|-----------|---------------|----------|-------------------|
-| `get_mysql_config` | MySQL 5.7.9+ / 8.0+ | ✅ MySQL configuration variables and settings | `SHOW VARIABLES`, system configuration |
-| `get_slow_queries` | MySQL 5.7.9+ / 8.0+ | ✅ Slow query analysis and performance insights | `Performance Schema`, slow query log |
-| `get_table_io_stats` | MySQL 5.7.9+ / 8.0+ | ✅ Table I/O statistics and access patterns | `Performance Schema` I/O monitoring |
-| `get_lock_monitoring` | MySQL 5.7.9+ / 8.0+ | ✅ Lock analysis and contention monitoring | `Performance Schema` lock tables |
-| `get_all_databases_tables` | MySQL 5.7.9+ / 8.0+ | ✅ Cross-database table overview and analysis | Multi-database `INFORMATION_SCHEMA` queries |
-| `get_all_databases_table_sizes` | MySQL 5.7.9+ / 8.0+ | ✅ Global table size analysis across databases | Aggregated size statistics |
-| `get_connection_info` | MySQL 5.7.9+ / 8.0+ | ✅ Connection details and session information | `performance_schema.processlist` |
-| `get_current_database_info` | MySQL 5.7.9+ / 8.0+ | ✅ Current database context and details | Active database information |
-
-### 🚀 **Version-Aware Enhancements**
-
-| Feature | MySQL 5.7.9+ | MySQL 8.0+ | Enhanced Capabilities |
-|---------|------------|-------------|---------------------|
-| **Performance Schema** | ✅ Basic | ✅ **Enhanced** | MySQL 8.0+: Advanced query monitoring, improved Performance Schema tables |
-| **Information Schema** | ✅ Standard | ✅ **Enhanced** | MySQL 8.0+: Additional metadata tables and improved statistics |
-| **Storage Engine Info** | ✅ InnoDB Focus | ✅ **Multi-Engine** | MySQL 8.0+: Enhanced storage engine statistics and monitoring |
-| **JSON Support** | ✅ Basic | ✅ **Advanced** | MySQL 8.0+: Improved JSON functions and indexing capabilities |
-| **User Management** | ✅ Traditional | ✅ **Role-Based** | MySQL 8.0+: Role-based access control and enhanced security features |
-
-> **📋 MySQL Version Support**: Requires **MySQL 5.7.9 or newer** (5.7.9, 8.0+, 8.4+ are supported). The minimum is dictated by `performance_schema.processlist`, introduced in MySQL 5.7.9 and used by `get_active_connections`, `get_connection_info`, and `get_lock_monitoring`. MySQL 8.1+ and 8.2+ compatibility will be added as they reach stable release status.
-
----
+- Use `database_name` on digest, table I/O and data lock queries to filter
+  by default statement schema or affected object schema. Without it these
+  queries span schemas. Use `db_filter` for active sessions.
+- Set `scope="session"` for fresh-connection status. Use `sort_by` with
+  `total`, `average`, `maximum` or `count` for digests. Samples include fast SQL.
+- New diagnostic lists with a `limit` accept 1–500 rows and default to 20.
+  Log sorting and engine snapshots may still be expensive.
+- To compare size estimates, pass the prior `snapshot` object as `previous`.
+  Use the same privileges. No history is persisted. Host disk capacity and
+  successful backup or restore require external evidence.
+- Results may expose SQL, account details, row data and paths. The optional
+  `include_sql`, `include_message` and `include_body` flags default to false.
+  Use trusted clients. Avoid sending sensitive output to external providers.
+- Review [access requirements](docs/configuration.md#least-privilege-account).
+  Zero observations cannot establish that an index is safe to remove.
+  Missing or disabled instrumentation can produce empty results or zeros.
 
 ## Usage Examples
 
@@ -830,7 +824,7 @@ python -m mcp_mysql_ops --type streamable-http --host 127.0.0.1 --port 8000 --lo
 ## Prerequisites
 
 ### Minimum Requirements
-- MySQL **5.7.9** or newer (5.7.9+, 8.0+, 8.4+ supported; tested with MySQL 8.0.37). Versions older than 5.7.9 are not supported because the server depends on `performance_schema.processlist`, introduced in 5.7.9.
+- MySQL **5.7.9** or newer (5.7.9+, 8.0+, 8.4+ supported; tested with MySQL 8.0.37).
 - Python 3.12+
 - Network access to MySQL server
 - Read permissions on system databases (`information_schema`, `performance_schema`)
@@ -841,9 +835,9 @@ python -m mcp_mysql_ops --type streamable-http --host 127.0.0.1 --port 8000 --lo
 Some MCP tools provide enhanced functionality with specific MySQL configuration parameters. These settings are **optional** but recommended for comprehensive monitoring:
 
 **Tools enhanced by these settings**:
-- **get_server_status**: More detailed statistics with Performance Schema enabled
+- **get_server_metrics**: Uses Performance Schema global counters
 - **get_index_usage_stats**: Enhanced with Performance Schema table statistics
-- **get_connection_info**: Improved connection tracking with Performance Schema
+- **get_connection_info**: Uses Performance Schema on 5.7.39+ in the 5.7 series and 8.0.22+ in the 8.x series
 
 **Verification**:
 After applying any configuration changes, verify the settings:
@@ -920,122 +914,17 @@ SET SESSION information_schema_stats_expiry = 0;
 
 ## RDS/Aurora MySQL Compatibility
 
-- This server is read-only and works with regular roles on AWS RDS MySQL and Aurora MySQL. All core functionality is available through standard Information Schema and Performance Schema access. For the required grants, see [Least-privilege account](docs/configuration.md#least-privilege-account).
-- Performance Schema is enabled by default on RDS/Aurora MySQL 8.0+ instances.
-- For enhanced monitoring capabilities, consider Parameter Group configuration:
-  ```sql
-  -- Check Performance Schema status
-  SHOW VARIABLES LIKE 'performance_schema';
-
-  -- Verify Information Schema settings
-  SHOW VARIABLES LIKE 'information_schema_stats_expiry';
-
-  -- Recommended user permissions for monitoring
-  GRANT SELECT ON *.* TO <monitoring_user>@'%';
-  GRANT PROCESS ON *.* TO <monitoring_user>@'%';
-  ```
-
----
+Check available grants and instrumentation on each managed server. Provider
+restrictions may prevent individual diagnostics. Local container tests cover
+MySQL and ProxySQL. They do not verify managed services.
 
 ## Example Queries
 
-### 🟢 Core MySQL Monitoring Tools (Always Available)
-
-- **get_server_info**
-  - "Show MySQL server version and configuration status."
-  - "Check server system variables and runtime configuration."
-  - "Display MySQL server capabilities and version information."
-  - 📋 **Features**: Server version, system variables, configuration status, feature availability
-  - 🔧 **MySQL 5.7.9+/8.0+**: Fully compatible, no additional setup required
-
-- **get_database_list**
-  - "List all databases and their sizes."
-  - "Show database list with character sets and collation information."
-  - "Display database storage usage and table counts."
-  - 📋 **Features**: Database sizes, character sets, collations, table counts, storage usage
-  - 🔧 **MySQL 5.7.9+/8.0+**: Uses Information Schema for comprehensive database information
-
-- **get_table_list**
-  - "List all tables in the test_ecommerce database."
-  - "Show table information with storage engines and row counts."
-  - "Display table creation dates and update timestamps."
-  - 📋 **Features**: Table names, storage engines, row counts, sizes, creation/update times
-  - ⚠️ **Required**: `database_name` parameter must be specified
-  - 💡 **Usage**: Supports filtering by table name patterns
-
-- **get_table_schema_info**
-  - "Show detailed schema information for the customers table in test_ecommerce database."
-  - "Get column details and constraints for products table in test_ecommerce database."
-  - "Analyze table structure with indexes and foreign keys for orders table in test_ecommerce database."
-  - "Show schema overview for all tables in test_inventory database."
-  - 📋 **Features**: Column types, constraints, indexes, foreign keys, table metadata
-  - ⚠️ **Required**: `database_name` parameter must be specified
-  - 💡 **Usage**: Leave `table_name` empty for database-wide schema analysis
-
-- **get_database_overview**
-  - "Show comprehensive database overview for test_ecommerce database."
-  - "Get detailed summary of test_analytics database structure and statistics."
-  - "Analyze database overview with table counts and sizes for test_inventory database."
-  - "Show database structure summary for test_hr database."
-  - 📋 **Features**: Database overview, table statistics, storage summary, schema analysis
-  - ⚠️ **Required**: `database_name` parameter must be specified
-
-- **get_user_list**
-  - "List all MySQL users and their privileges."
-  - "Show user accounts with host information and account status."
-  - "Display user privilege summary and authentication details."
-  - 📋 **Features**: User accounts, host patterns, privileges, account status, authentication info
-  - 🔧 **MySQL 5.7.9+/8.0+**: Enhanced user management information in MySQL 8.0+
-
-- **get_active_connections**
-  - "Show all active connections and their details."
-  - "List current database connections with user and host information."
-  - "Monitor active sessions and their current operations."
-  - "Display connection statistics and process information."
-  - 📋 **Features**: Active connections, process list, connection details, session information
-  - 🔧 **MySQL 5.7.9+/8.0+**: Enhanced process information with Performance Schema integration
-
-- **get_server_status**
-  - "Show MySQL server status variables and performance counters."
-  - "Display current server performance metrics and statistics."
-  - "Monitor server operational status and key performance indicators."
-  - "Analyze server health metrics and resource utilization."
-  - 📋 **Features**: Status variables, performance counters, connection statistics, resource metrics
-  - 🔧 **MySQL 5.7.9+/8.0+**: Comprehensive server status monitoring
-
-- **get_table_size_info**
-  - "Show table and index size analysis for test_ecommerce database."
-  - "Find largest tables by data and index size."
-  - "Analyze storage efficiency and table size distribution."
-  - "Display table size details with data/index ratios."
-  - 📋 **Features**: Table sizes, index sizes, data/index ratios, storage efficiency analysis
-  - ⚠️ **Required**: `database_name` parameter for accurate size analysis
-
-- **get_database_size_info**
-  - "Show database capacity analysis and storage usage."
-  - "Find the largest databases by total size."
-  - "Display comprehensive database size statistics."
-  - "Analyze storage distribution across databases."
-  - 📋 **Features**: Database sizes, table counts, storage distribution, capacity analysis
-  - 🔧 **MySQL 5.7.9+/8.0+**: Accurate size calculation using Information Schema
-
-- **get_index_usage_stats**
-  - "Analyze index usage and efficiency statistics."
-  - "Show index cardinality and selectivity information."
-  - "Find potentially unused or redundant indexes."
-  - "Display index performance and usage patterns."
-  - 📋 **Features**: Index statistics, cardinality, selectivity, usage analysis, optimization recommendations
-  - ⚠️ **Required**: `database_name` parameter for targeted index analysis
-  - 💡 **Enhanced with**: Performance Schema enabled for more detailed statistics
-
-### 🚀 Version-Enhanced Tools
-
-- **get_server_info** (Enhanced!)
-  - "Show server version and MySQL 8.0 advanced features."
-  - "Check server compatibility and available enhancements."
-  - "Display MySQL version-specific capabilities and recommendations."
-  - 📈 **MySQL 8.0+**: Enhanced JSON support, improved Performance Schema, CTE support, window functions
-  - 📊 **MySQL 5.7.9+**: Core functionality with basic JSON and Performance Schema support
+- Show the blocking and waiting connection IDs for current InnoDB lock waits.
+- Compare this database's estimated size with the previous snapshot.
+- Rank digests in the selected database by maximum execution time.
+- Report replication errors and explicitly identify unavailable lag values.
+- Show the grants for the current account and explain the visible scope.
 
 ### 💡 Natural Language Query Examples
 
@@ -1053,9 +942,7 @@ Test tools with realistic prompts - never use function names directly:
 - "List all users and their database privileges"
 - "Find tables that might need index optimization"
 
-**💡 Pro Tip**: All tools support multi-database operations using the `database_name` parameter. This allows MySQL root users to analyze and monitor multiple databases from a single MCP server instance.
-
----
+Only tools declaring `database_name` accept it. Check each tool description for its scope.
 
 ## Troubleshooting
 
@@ -1120,7 +1007,7 @@ Test tools with realistic prompts - never use function names directly:
 2. **Understanding feature availability**:
    - **MySQL 8.0+**: All features available with enhanced Performance Schema
    - **MySQL 5.7.9+**: Core functionality with basic Performance Schema support
-   - **Earlier versions (< 5.7.9)**: Not supported — `performance_schema.processlist` is unavailable
+   - **Earlier versions (< 5.7.9)**: Below the project minimum
 
 3. **If features seem limited**:
    - Check MySQL version: `SELECT VERSION();`
@@ -1289,8 +1176,8 @@ The MCP server automatically adapts to MySQL versions 5.7.9+ and 8.0+. To test a
 
 - All tools are **read-only** - no data modification capabilities
 - Every connection runs `SET SESSION TRANSACTION READ ONLY`, so MySQL itself rejects data, schema, and account changes
-- Sensitive information (passwords) are masked in outputs
-- No direct SQL execution - only predefined, safe queries; tool arguments are sent as bound parameters
+- Account password hashes are masked in get_user_list. SQL and engine output can contain sensitive data.
+- No direct SQL execution - only predefined, safe queries; values are bound and object names are quoted
 - Follows principle of least privilege; see [Read-only enforcement and least-privilege account](docs/configuration.md#read-only-enforcement)
 - Compatible with MySQL security best practices
 
