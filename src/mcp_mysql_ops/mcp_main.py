@@ -1451,6 +1451,28 @@ async def get_innodb_metrics(limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_connection_summary(limit: RowLimit = 20) -> str:
+    """Group visible sessions by account, client endpoint and database. Compare with global connection counts and configured ceiling."""
+    source = processlist_source(await ensure_min_supported_version())
+    return await _report(
+        "connection summary",
+        f"""
+        SELECT user, CASE WHEN host REGEXP ':[0-9]+$'
+               THEN LEFT(host, LENGTH(host) - LENGTH(SUBSTRING_INDEX(host, ':', -1)) - 1)
+               ELSE host END AS client_host, db,
+               COUNT(*) AS sessions, SUM(command = 'Sleep') AS sleeping,
+               MAX(time) AS longest_state_sec, @@global.max_connections AS max_connections,
+               (SELECT variable_value FROM performance_schema.global_status
+                WHERE variable_name = 'Threads_connected') AS connected_total
+        FROM {source}
+        GROUP BY user, client_host, db
+        ORDER BY sessions DESC
+        """,
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 

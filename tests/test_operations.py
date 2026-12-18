@@ -58,3 +58,9 @@ async def test_innodb_metrics(setup_env):
     result = await call("get_innodb_metrics")
     assert result and not result.startswith("Error retrieving"), result
     assert "subsystem" in result, result
+
+
+async def test_connection_summary(setup_env):
+    result = await call("get_connection_summary")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "sessions" in result, result
