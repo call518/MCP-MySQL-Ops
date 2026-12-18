@@ -202,11 +202,10 @@ async def get_table_io_stats_query(database: str = None) -> str:
         sum_timer_delete/1000000000000 as delete_time_sec
     FROM performance_schema.table_io_waits_summary_by_table
     WHERE object_schema != 'performance_schema'
-    ORDER BY (sum_timer_read + sum_timer_write + sum_timer_fetch + 
-              sum_timer_insert + sum_timer_update + sum_timer_delete) DESC
     """
-    
-    return base_query
+    if database:
+        base_query += " AND object_schema = %s"
+    return base_query + " ORDER BY sum_timer_wait DESC"
 
 
 async def get_lock_waits_query(database: str = None) -> str:

@@ -1193,26 +1193,10 @@ async def get_slow_queries(
 
 @mcp.tool()
 async def get_table_io_stats(database_name: Optional[str] = None, limit: int = 20) -> str:
-    """
-    [Tool Purpose]: Get table I/O statistics from Performance Schema
-    
-    [Exact Functionality]:
-    - Show I/O statistics for tables including reads, writes, and timing
-    - Display fetch, insert, update, delete operations
-    - Order by total I/O time
-    - Show both request counts and timing information
-    
-    [Required Use Cases]:
-    - When user requests "table I/O", "table performance", "I/O statistics"
-    - When analyzing table access patterns
-    - When identifying heavily used tables
-    
-    Args:
-        database_name: Database name to connect to (uses default if omitted)
-        limit: Maximum number of tables to return (default: 20)
-    
-    Returns:
-        Formatted string with table I/O statistics
+    """Rank up to limit tables by cumulative I/O wait time.
+
+    Filter by database_name or include all schemas except performance_schema.
+    Reads count fetches. Writes include inserts, updates and deletes.
     """
     try:
         # Check if Performance Schema is enabled
@@ -1220,10 +1204,9 @@ async def get_table_io_stats(database_name: Optional[str] = None, limit: int = 2
             return "Performance Schema is not enabled. Cannot retrieve I/O statistics."
         
         query = await get_table_io_stats_query(database=database_name)
-        query += " LIMIT %s"
+        params = [database_name, limit] if database_name else [limit]
+        result = await execute_query(query + " LIMIT %s", params, database=database_name)
 
-        result = await execute_query(query, [limit], database=database_name)
-        
         if not result:
             return "No table I/O statistics found"
         

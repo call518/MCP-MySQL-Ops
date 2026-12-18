@@ -184,3 +184,9 @@ async def test_digest_order(order, column):
     )
     assert "schema_name = %s" in sql and "example" not in sql
     assert sql.endswith(f"ORDER BY {column} DESC")
+
+
+async def test_io_scope_and_order():
+    sql = await _mock_version_call(get_table_io_stats_query, MySQLVersion(8), "db")
+    assert "object_schema = %s" in sql
+    assert sql.endswith("ORDER BY sum_timer_wait DESC")
