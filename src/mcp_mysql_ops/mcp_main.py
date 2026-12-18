@@ -13,6 +13,7 @@ Key Features:
 """
 
 import argparse
+import json
 import asyncio
 import time
 import logging
@@ -1959,6 +1960,46 @@ async def get_query_execution_plan(connection_id: int) -> str:
     return await _report(
         "Live execution plan", "EXPLAIN FOR CONNECTION %s", [connection_id]
     )
+
+
+@mcp.tool()
+async def get_storage_growth(
+    database_name: str | None = None, previous: dict | None = None
+) -> str:
+    """Sample estimated table and index bytes for one database, defaulting to the connection database.
+
+    Pass the snapshot object from a prior call as previous to compare samples.
+    Visibility and cached InnoDB statistics affect the estimate. No history is stored.
+    """
+    row = await execute_single_query(
+        """SELECT @@server_uuid AS server_id, DATABASE() AS db,
+                  UNIX_TIMESTAMP() AS sampled_at, COUNT(*) AS tables_seen,
+                  COUNT(data_length + index_length) AS tables_measured,
+                  SUM(data_length + index_length) AS estimated_bytes
+           FROM information_schema.tables
+           WHERE table_schema = DATABASE() AND table_type = 'BASE TABLE'""",
+        database=database_name,
+    )
+    if not row or not row["tables_seen"] or row["tables_seen"] != row["tables_measured"]:
+        return "No complete estimate for visible base tables"
+    row["estimated_bytes"] = int(row["estimated_bytes"])
+    result = {"snapshot": row}
+    if previous is not None:
+        if any(previous.get(k) != row[k] for k in ("server_id", "db")):
+            raise ValueError("Snapshot must match the server and database")
+        if any(
+            type(previous.get(k)) is not int or previous[k] < 0
+            for k in ("sampled_at", "estimated_bytes")
+        ):
+            raise ValueError("Invalid snapshot time or byte count")
+        elapsed = row["sampled_at"] - previous["sampled_at"]
+        if elapsed <= 0:
+            raise ValueError("Snapshot must be older than the current sample")
+        result["elapsed_seconds"] = elapsed
+        result["estimated_change_bytes"] = (
+            row["estimated_bytes"] - previous["estimated_bytes"]
+        )
+    return json.dumps(result)
 
 
 def main(argv: Optional[List[str]] = None):

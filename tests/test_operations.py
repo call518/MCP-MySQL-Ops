@@ -236,3 +236,17 @@ async def test_ddl_quotes_identifier(monkeypatch):
 async def test_plan_id(value):
     with pytest.raises(ValueError):
         await call("get_query_execution_plan", connection_id=value)
+
+
+async def test_growth(setup_env):
+    import json
+
+    data = json.loads(await call("get_storage_growth"))
+    sample = data["snapshot"]
+    assert sample["db"] == "testdb" and sample["tables_seen"] > 0
+    sample["sampled_at"] -= 10
+    growth = json.loads(await call("get_storage_growth", previous=sample))
+    assert growth["elapsed_seconds"] >= 10 and "estimated_change_bytes" in growth
+    sample["db"] = "other"
+    with pytest.raises(ValueError):
+        await call("get_storage_growth", previous=sample)
