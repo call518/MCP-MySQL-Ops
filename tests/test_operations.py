@@ -124,3 +124,9 @@ async def test_slow_log(setup_env):
     result = await call("get_slow_log")
     assert result and not result.startswith("Error retrieving"), result
     assert "Slow log" in result, result
+
+
+async def test_tablespace_info(setup_env):
+    result = await call("get_tablespace_info")
+    assert result and not result.startswith("Error retrieving"), result
+    assert "allocated_size" in result, result

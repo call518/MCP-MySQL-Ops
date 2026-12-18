@@ -1628,6 +1628,19 @@ async def get_slow_log(include_sql: bool = False, limit: RowLimit = 20) -> str:
     )
 
 
+@mcp.tool()
+async def get_tablespace_info(limit: RowLimit = 20) -> str:
+    """Show InnoDB file sizes and allocation in bytes. Host free space requires OS telemetry."""
+    version = await ensure_min_supported_version()
+    source = "innodb_tablespaces" if version >= 8 else "innodb_sys_tablespaces"
+    return await _report(
+        "InnoDB tablespaces",
+        f"SELECT space, name, space_type, file_size, allocated_size "
+        f"FROM information_schema.{source} ORDER BY allocated_size DESC",
+        limit=limit,
+    )
+
+
 def main(argv: Optional[List[str]] = None):
     """Entrypoint for MCP MySQL Operations server.
 
