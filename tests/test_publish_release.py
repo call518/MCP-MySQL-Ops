@@ -149,9 +149,12 @@ def test_api_or_ancestry_failure_does_not_publish(commands, failure) -> None:
 def test_assets_are_attached_to_created_release(commands, tmp_path) -> None:
     bundle = tmp_path / "mcp-mysql-ops-1.0.2.mcpb"
     bundle.write_bytes(b"zip")
-    publish_release.publish_release(REPOSITORY, "1.0.2", (str(bundle),))
+    changelog = tmp_path / "CHANGELOG.md"
+    changelog.write_text("# Changelog\n", encoding="utf-8")
+    assets = (str(bundle), str(changelog))
+    publish_release.publish_release(REPOSITORY, "1.0.2", assets)
     args, _ = commands["created"][0]
-    assert args[-1] == str(bundle)
+    assert args[-2:] == assets
 
 
 def test_missing_asset_blocks_publication(commands, tmp_path) -> None:
@@ -181,10 +184,37 @@ def test_release_job_is_separate_and_uses_scoped_permissions() -> None:
     assert job["env"]["GH_TOKEN"] == "${{ github.token }}"
     assert job["steps"][-1]["run"] == (
         'python3 -m scripts.publish_release "$RELEASE_TAG" mcpb-dist/*.mcpb'
+        " changelog/CHANGELOG.md"
     )
     assert job["steps"][1]["with"] == {"name": "mcpb", "path": "mcpb-dist/"}
+    assert job["steps"][2]["uses"].startswith("actions/download-artifact@")
+    assert job["steps"][2]["with"] == {"name": "changelog", "path": "changelog/"}
     build = workflow["jobs"]["build"]["steps"]
     assert any("scripts/build-mcpb.sh" in step.get("run", "") for step in build)
     assert any(step.get("with", {}).get("name") == "mcpb" for step in build)
     for name in ("publish-to-testpypi", "publish-to-pypi"):
         assert workflow["jobs"][name]["permissions"] == {"id-token": "write"}
+
+
+def test_changelog_is_generated_and_uploaded_before_package_publication() -> None:
+    root = Path(__file__).resolve().parents[1]
+    workflow = yaml.safe_load((root / ".github/workflows/pypi-publish.yml").read_text())
+    jobs = workflow["jobs"]
+    assert jobs["publish-to-testpypi"]["needs"] == "build"
+    assert jobs["publish-to-pypi"]["needs"] == "publish-to-testpypi"
+
+    build = jobs["build"]["steps"]
+    assert build[0]["with"]["fetch-depth"] == 0
+    generate_index, generate = next(
+        (index, step)
+        for index, step in enumerate(build)
+        if step.get("run") == 'python scripts/generate_changelog.py "$RELEASE_TAG"'
+    )
+    assert generate["env"] == {"RELEASE_TAG": "${{ github.ref_name }}"}
+    upload = build[generate_index + 1]
+    assert upload["uses"].startswith("actions/upload-artifact@")
+    assert upload["with"] == {
+        "name": "changelog",
+        "path": "CHANGELOG.md",
+        "if-no-files-found": "error",
+    }

@@ -21,13 +21,22 @@ jobs:
       - name: Install build and release test tools
         run: pip install --upgrade build pytest PyYAML
       - name: Test release automation
-        run: python -m pytest -q tests/test_publish_release.py tests/test_release.py tests/test_mcpb_manifest.py
+        run: python -m pytest -q tests/test_publish_release.py tests/test_release.py tests/test_mcpb_manifest.py tests/test_changelog.py
       - name: Build distributions
         run: python -m build
       - name: Verify tag and distribution versions
         env:
           RELEASE_TAG: ${{ github.ref_name }}
         run: python -m scripts.check_release "$RELEASE_TAG" dist
+      - name: Generate CHANGELOG.md
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: python scripts/generate_changelog.py "$RELEASE_TAG"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: changelog
+          path: CHANGELOG.md
+          if-no-files-found: error
       - uses: actions/upload-artifact@v7
         with:
           name: dist
@@ -107,5 +116,9 @@ jobs:
         with:
           name: mcpb
           path: mcpb-dist/
+      - uses: actions/download-artifact@v8
+        with:
+          name: changelog
+          path: changelog/
       - name: Publish Release with Commit Messages
-        run: python3 -m scripts.publish_release "$RELEASE_TAG" mcpb-dist/*.mcpb
+        run: python3 -m scripts.publish_release "$RELEASE_TAG" mcpb-dist/*.mcpb changelog/CHANGELOG.md

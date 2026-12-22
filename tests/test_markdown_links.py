@@ -45,7 +45,8 @@ def _parse(text: str) -> tuple[set[str], list[str]]:
 
 
 def _broken_links(root: Path, files: list[Path]) -> list[str]:
-    documents = {p: _parse(p.read_text(encoding="utf-8")) for p in files}
+    # Git can still list a document whose deletion has not been staged.
+    documents = {p: _parse(p.read_text(encoding="utf-8")) for p in files if p.exists()}
     errors = []
     for source, (_, links) in documents.items():
         for link in links:
@@ -101,7 +102,7 @@ def test_local_link_resolution(tmp_path):
 """,
         encoding="utf-8",
     )
-    errors = _broken_links(tmp_path, [source, target])
+    errors = _broken_links(tmp_path, [source, target, tmp_path / "missing.md"])
     assert len(errors) == 3, errors
     assert "missing.md" in errors[0]
     assert "missing.png" in errors[1]

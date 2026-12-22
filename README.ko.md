@@ -215,3 +215,16 @@ pytest는 필요할 때 테스트 환경을 시작하고 정리합니다. 이미
 
 테스트용 로컬 포트는 3357, 3380, 3384와 6357, 6380, 6384입니다.
 [개발 안내](docs/development.ko.md) · [보안 정책](SECURITY.md) · [MIT 라이선스](LICENSE)
+
+### 릴리스 게시
+
+저장소에서 릴리스 커밋에 annotated tag(주석이 있는 태그)를 만들고 push합니다.
+`X.Y.Z`를 릴리스 버전으로 바꿉니다.
+
+```bash
+git tag -a X.Y.Z -m X.Y.Z && git push origin X.Y.Z
+```
+
+`CHANGELOG.md`는 Git 추적 대상에서 제외하는 생성 파일입니다. GitHub Actions가 TestPyPI와 PyPI에
+패키지를 게시하기 전에 push한 태그까지의 변경 이력을 생성하고, 해당 태그의 GitHub Release에
+MCP Bundle과 함께 첨부합니다.

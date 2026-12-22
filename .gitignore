@@ -24,3 +24,6 @@ mcp-config.json.*.local
 
 # Windows download metadata
 *:Zone.Identifier
+
+# Generated per release and attached to its GitHub Release
+/CHANGELOG.md

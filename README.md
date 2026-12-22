@@ -1232,6 +1232,19 @@ We're always excited to welcome new contributors! Whether you're fixing a typo, 
 
 **Pro tip:** The codebase is designed to be super friendly for adding new tools. Check out the existing `@mcp.tool()` functions in `mcp_main.py`.
 
+### Publishing a release
+
+From the repository, create and push an annotated tag for the release commit.
+Replace `X.Y.Z` with the release version.
+
+```bash
+git tag -a X.Y.Z -m X.Y.Z && git push origin X.Y.Z
+```
+
+`CHANGELOG.md` is a generated file kept out of Git. GitHub Actions generates it
+through the pushed tag before publishing packages to TestPyPI and PyPI, then
+attaches it alongside the MCP Bundle to that tag's GitHub Release.
+
 ---
 
 ## MCPO Swagger Docs
