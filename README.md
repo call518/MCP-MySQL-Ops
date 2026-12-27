@@ -114,7 +114,7 @@ These steps apply to both the direct MCP connection and MCPO.
    This value applies to every model and requires **API Type: Chat
    Completions**. With **Responses**, OpenWebUI 0.13 still sends
    `reasoning_effort`, and every request fails with
-   `Unsupported parameter: 'reasoning_effort'`. If the `open-webui-data` volume
+   `Unsupported parameter: 'reasoning_effort'`. If the `open-webui-data-mcp-mysql-ops` volume
    already exists, set the same value under **Settings → Admin → Models → Model
    Defaults → Model Parameters** because its saved database value takes
    precedence. To keep model reasoning through **Responses** instead, see the
@@ -215,14 +215,18 @@ does not offer the separate SSE transport shown in the diagram.
 
 ### 1. Environment Setup
 
-> **Note**: The system automatically handles user permissions - both root users and regular users are supported with appropriate access control.
+> The demo initializer grants the configured account privileges on the four sample databases. For an existing server, provision a [least-privilege account](docs/configuration.md#least-privilege-account).
 
 ```bash
 git clone https://github.com/call518/MCP-MySQL-Ops.git
 cd MCP-MySQL-Ops
 
-# Copy and check environment configuration
+# Prepare the local settings and MCPO configuration
 cp .env.example .env
+cp mcp-config.json.http mcp-config.json.http.local
+chmod 600 mcp-config.json.http.local
+openssl rand -hex 32   # use the output as WEBUI_SECRET_KEY
+vi .env
 ```
 
 **Default configuration (works out-of-the-box):**
@@ -271,10 +275,10 @@ docker compose logs -f mysql-init-data
 ```
 
 **⏱️ Container Startup Sequence & Wait Time:**
-- **MySQL Container**: Starts first and initializes database (~30-60 seconds)
-- **MySQL Init Data**: Generates test data automatically (~1-2 minutes)
-- **MCP Server**: Starts after MySQL is ready (~10-20 seconds)
-- **OpenWebUI**: Starts last to ensure all services are available (~10-30 seconds)
+- **MySQL and MCP Server** start independently.
+- **MySQL Init Data** starts after MySQL passes its health check.
+- **OpenWebUI** starts after the initializer exits successfully.
+- **MCPO** starts after the MCP server passes its health check.
 
 **💡 Please wait 2-3 minutes** for all containers to fully initialize before accessing the web interface. You can monitor the startup progress with:
 
@@ -282,7 +286,7 @@ docker compose logs -f mysql-init-data
 # Monitor all container logs
 docker compose logs -f
 
-# Check if all containers are healthy
+# Check service status and confirm mysql-init-data exited with code 0
 docker compose ps
 ```
 
@@ -292,14 +296,14 @@ docker compose ps
 
 **What happens automatically:**
 - ✅ 4 comprehensive test databases created (`test_ecommerce`, `test_analytics`, `test_inventory`, `test_hr`)
-- ✅ ~2,745 realistic records with proper foreign key relationships
+- ✅ ~5,005 realistic records with proper foreign key relationships
 - ✅ User permissions automatically configured for your `MYSQL_USER` (from .env)
-- ✅ Test users and roles created for different access scenarios
+- ✅ Test accounts and grants created for different access scenarios
 
-**Manual execution (if needed):**
+**Manual execution (if needed).** The initializer skips creation if all four sample databases exist. If only some exist, the SQL script drops and recreates them. Run this only against the disposable tutorial database.
 ```bash
-# Force regenerate test data (optional)
-docker compose run --rm mysql-init-data /scripts/create-test-data.sh
+# Run the same initialization command as the Compose service
+docker compose run --rm mysql-init-data
 
 # Check generation logs
 docker logs mcp-mysql-ops-mysql-init-data
@@ -308,14 +312,14 @@ docker logs mcp-mysql-ops-mysql-init-data
 **Verification:**
 ```bash
 # Connect and verify test databases exist
-docker exec -it mcp-mysql-ops-mysql-8 mysql -u [your_mysql_user] -p -e "SHOW DATABASES;"
+docker compose exec mysql mysql -u root -p -e "SHOW DATABASES;"
 ```
 
 ### 4. Access to OpenWebUI
 
 **🌐 Web Interface:** http://localhost:3004/
 
-> **⏳ Important**: Please wait **2-3 minutes** after running `docker compose up -d` for all containers to fully initialize. OpenWebUI starts last to ensure all backend services (MySQL, test data generation, MCP server) are ready.
+> Allow **2–3 minutes** after running `docker compose up -d`. Check that the initializer exited successfully, the MCP server is healthy, and OpenWebUI is running.
 
 **Quick Status Check:**
 ```bash
@@ -426,19 +430,25 @@ When authentication fails, the server returns:
 
 ## 🐛 Usage & Configuration
 
-This MCP server supports two connection modes: **stdio** (traditional) and **streamable-http** (Docker-based). You can configure the transport mode using CLI arguments or environment variables.
+This MCP server supports two connection modes: **stdio** (standard input/output) and **Streamable HTTP** (`streamable-http`, available with or without Docker). The HTTP transport is stateless. See [transport configuration](docs/configuration.md#transport) for session limitations. You can select a transport using CLI arguments or environment variables.
 
 **Configuration Priority:** CLI arguments > Environment variables > Default values
 
 ### CLI Arguments
 
-- `--type` (`-t`): Transport type (`stdio` or `streamable-http`) - Default: `stdio`
+- `--type`: Transport type (`stdio` or `streamable-http`) - Default: `stdio`
 - `--host`: Host address for HTTP transport - Default: `127.0.0.1`  
-- `--port` (`-p`): Port number for HTTP transport - Default: `8000`
-- `--auth-enable`: Enable Bearer token authentication for streamable-http mode - Default: `false`
-- `--secret-key`: Secret key for Bearer token authentication (required when auth enabled)
+- `--port`: Port number for HTTP transport - Default: `8000`
+- `--auth-enable` / `--auth-disable` enable or disable Bearer token authentication for Streamable HTTP. If omitted, `REMOTE_AUTH_ENABLE` applies.
+- `--secret-key` sets the secret key for Bearer token authentication. It is required when HTTP authentication is enabled.
+- `--log-level` sets the logging level (DEBUG, INFO, WARNING, ERROR, CRITICAL). The default is `INFO`.
 
 ### Environment Variables
+
+These variables cover MySQL and Compose. The project defaults are the values in
+`.env.example`. A dash indicates that Compose or the server sets no fallback
+for the variable. See [usage and configuration](#-usage--configuration) for
+HTTP authentication and OpenWebUI settings.
 
 | Variable | Description | Default | Project Default |
 |----------|-------------|---------|-----------------|
@@ -446,18 +456,18 @@ This MCP server supports two connection modes: **stdio** (traditional) and **str
 | `WEBUI_SECRET_KEY` | Stable OpenWebUI encryption and session key | - | placeholder; replace it |
 | `MCPO_CONFIG_FILE` | Ignored local MCP configuration mounted by MCPO | - | `mcp-config.json.http.local` |
 | `PYTHONPATH` | Python module search path for MCP server imports | - | `/app/src` |
-| `MCP_LOG_LEVEL` | Server logging verbosity (DEBUG, INFO, WARNING, ERROR) | `INFO` | `INFO` |
+| `MCP_LOG_LEVEL` | Server logging verbosity (DEBUG, INFO, WARNING, ERROR, CRITICAL) | `INFO` | `INFO` |
 | `FASTMCP_TYPE` | MCP transport protocol (stdio for CLI, streamable-http for web) | `stdio` | `streamable-http` |
 | `FASTMCP_HOST` | HTTP server bind address (0.0.0.0 for all interfaces) | `127.0.0.1` | `0.0.0.0` |
 | `FASTMCP_PORT` | HTTP server port for MCP communication | `8000` | `8000` |
 | `REMOTE_AUTH_ENABLE` | Enable Bearer token authentication for streamable-http mode. **If undefined/empty, defaults to `false`**. Accepts: true/false, 1/0, yes/no, on/off (case insensitive) | `false` | `false` |
-| `REMOTE_SECRET_KEY` | Secret key for Bearer token authentication. **HTTP startup stops if authentication is enabled without a key**. Recommended: 32+ character random string | `""` (empty) | `your-secret-key-here` |
-| `MYSQL_HOST` | MySQL server hostname or IP address | `127.0.0.1` | `host.docker.internal` |
+| `REMOTE_SECRET_KEY` | Secret key for Bearer token authentication. **HTTP startup stops if authentication is enabled without a key**. Recommended: 32+ character random string | `""` (empty) | `""` (empty) |
+| `MYSQL_HOST` | MySQL server hostname or IP address | `localhost` | `host.docker.internal` |
 | `MYSQL_PORT` | MySQL server port number | `3306` | `13306` |
 | `MYSQL_USER` | Username for MySQL server authentication | `root` | `root` |
-| `MYSQL_PASSWORD` | Password for MySQL server authentication | - | `changeme` |
-| `MYSQL_DATABASE` | Name of the default target MySQL database | - | `test_ecommerce` |
-| `DOCKER_EXTERNAL_PORT_OPENWEBUI` | Host port mapping for Open WebUI container | `8080` | `3004` |
+| `MYSQL_PASSWORD` | Password for MySQL server authentication | empty | `changeme` |
+| `MYSQL_DATABASE` | Name of the default target MySQL database | `mysql` | `test_ecommerce` |
+| `DOCKER_EXTERNAL_PORT_OPENWEBUI` | Host port mapping for Open WebUI container | - | `3004` |
 
 ### Environment Setup
 
@@ -553,7 +563,7 @@ stack, check the `-ra` summary for skipped services. Missing MySQL or ProxySQL
 services fail the corresponding checks on GitHub Actions.
 See [test discovery and documentation checks](docs/development.md#local-checks).
 
-> **Note**: Docker must be running. The test stack uses ports `3357` (MySQL 5.7), `3380` (8.0), and `3384` (8.4) on `127.0.0.1`.
+> **Note**: Docker must be running. The test stack uses ports `3357` (MySQL 5.7), `3380` (8.0), and `3384` (8.4) on `127.0.0.1`, with ProxySQL on `6357`, `6380`, and `6384`.
 >
 > If containers are already running (e.g. between repeated debug runs), the test fixture detects them and skips the up/down lifecycle — useful for fast iteration. To pre-start manually:
 >
@@ -583,7 +593,7 @@ The `mysql-init-data` container (defined in docker-compose.yml) automatically ex
 | **test_inventory** | Warehouse management | suppliers, inventory_items, purchase_orders | 10 suppliers, 100 items, 50 purchase orders |
 | **test_hr** | HR management | departments, employees, payroll | 5 departments, 50 employees, 150 payroll records |
 
-**Total Records:** ~2,745 records across all test databases
+**Total Records:** ~5,005 records across all test databases
 
 **Test users created:** `app_readonly`, `app_readwrite`, `analytics_user`, `backup_user`
 
@@ -591,7 +601,7 @@ The `mysql-init-data` container (defined in docker-compose.yml) automatically ex
 
 **Features for Testing:**
 - ✅ Foreign key relationships with proper referential integrity
-- ✅ Various storage engines (InnoDB optimization)
+- ✅ InnoDB tables
 - ✅ Mixed index types (used/unused for testing index analysis tools)
 - ✅ Time-series data for analytics testing
 - ✅ Realistic business scenarios across multiple domains
@@ -681,7 +691,9 @@ The three database overview and cross-database helper functions are internal.
 
 **Method 2: Remote MCP (transport="streamable-http")**
 
-**On MCP-Client Host:**
+Claude Desktop requires the [local bridge](docs/claude-desktop-guide.md#existing-docker-http-server-with-npx) or [remote custom connector](docs/claude-desktop-guide.md#remote-custom-connector). The examples below are for MCP clients accepting an HTTP URL directly in their JSON configuration.
+
+**On the MCP client host**
 
 ```json
 {
@@ -700,7 +712,7 @@ The three database overview and cross-database helper functions are internal.
 {
   "mcpServers": {
     "mcp-mysql-ops": {
-      "type": "streamable-http", 
+      "type": "streamable-http",
       "url": "http://localhost:18004/mcp",
       "headers": {
         "Authorization": "Bearer your-secure-secret-key-here"
@@ -725,7 +737,6 @@ The three database overview and cross-database helper functions are internal.
       "command": "uv",
       "args": ["run", "--directory", "/path/to/MCP-MySQL-Ops", "mcp-mysql-ops"],
       "env": {
-        "PYTHONPATH": "/path/to/MCP-MySQL-Ops",
         "MYSQL_HOST": "127.0.0.1",
         "MYSQL_PORT": "13306",
         "MYSQL_USER": "root",
@@ -739,7 +750,7 @@ The three database overview and cross-database helper functions are internal.
 
 ### Run MCP Server Standalone
 
-#### /w Pypi and uvx (Recommended)
+#### PyPI with uvx (Recommended)
 
 ```bash
 # Stdio mode
@@ -754,7 +765,22 @@ uvx --python 3.12 mcp-mysql-ops \
   --log-level DEBUG
 ```
 
-### (Option) Configure Multiple MySQL Instances
+#### Local source
+
+```bash
+# Method 1: Using installed console script (after pip install -e .)
+mcp-mysql-ops --type stdio
+mcp-mysql-ops --type streamable-http --host 127.0.0.1 --port 8000 --log-level DEBUG
+
+# Method 2: Using module execution
+export PYTHONPATH=/path/to/MCP-MySQL-Ops/src
+python -m mcp_mysql_ops --type stdio
+python -m mcp_mysql_ops --type streamable-http --host 127.0.0.1 --port 8000 --log-level DEBUG
+```
+
+### Configure Multiple MySQL Instances
+
+Use a separate MCP process and connection settings for each server.
 
 ```json
 {
@@ -785,27 +811,19 @@ uvx --python 3.12 mcp-mysql-ops \
 }
 ```
 
-#### /w Local Source
-
-```bash
-# Method 1: Using installed console script (after pip install -e .)
-mcp-mysql-ops --type stdio
-mcp-mysql-ops --type streamable-http --host 127.0.0.1 --port 8000 --log-level DEBUG
-
-# Method 2: Using module execution
-PYTHONPATH=/path/to/MCP-MySQL-Ops/src
-python -m mcp_mysql_ops --type stdio
-python -m mcp_mysql_ops --type streamable-http --host 127.0.0.1 --port 8000 --log-level DEBUG
-```
-
 ---
 
 ## Environment Variables
 
+These variables cover MySQL and Compose. The project defaults are the values in
+`.env.example`. A dash indicates that Compose or the server sets no fallback
+for the variable. See [usage and configuration](#-usage--configuration) for
+HTTP authentication and OpenWebUI settings.
+
 | Variable | Description | Default | Project Default |
 |----------|-------------|---------|-----------------|
 | `PYTHONPATH` | Python module search path for MCP server imports | - | `/app/src` |
-| `MCP_LOG_LEVEL` | Server logging verbosity (DEBUG, INFO, WARNING, ERROR) | `INFO` | `INFO` |
+| `MCP_LOG_LEVEL` | Server logging verbosity (DEBUG, INFO, WARNING, ERROR, CRITICAL) | `INFO` | `INFO` |
 | `FASTMCP_TYPE` | MCP transport protocol (stdio for CLI, streamable-http for web) | `stdio` | `streamable-http` |
 | `FASTMCP_HOST` | HTTP server bind address (0.0.0.0 for all interfaces) | `127.0.0.1` | `0.0.0.0` |
 | `FASTMCP_PORT` | HTTP server port for MCP communication | `8000` | `8000` |
@@ -815,20 +833,20 @@ python -m mcp_mysql_ops --type streamable-http --host 127.0.0.1 --port 8000 --lo
 | `MYSQL_USER` | MySQL connection username (auto-granted permissions on test DBs) | `root` | `root` |
 | `MYSQL_PASSWORD` | MySQL user password | empty | `changeme` |
 | `MYSQL_DATABASE` | Default database name for connections | `mysql` | `test_ecommerce` |
-| `MYSQL_ROOT_HOST` | MySQL root host access pattern for Docker container | `%` | `%` |
-| `MYSQL_ROOT_PASSWORD` | MySQL root password for Docker container initialization | `changeme` | `changeme` |
+| `MYSQL_ROOT_HOST` | MySQL root host access pattern for Docker container | - | `%` |
+| `MYSQL_ROOT_PASSWORD` | MySQL root password for Docker container initialization | - | `changeme` |
 | `DOCKER_BIND_ADDRESS` | Host address for published Compose ports | `127.0.0.1` | `127.0.0.1` |
-| `DOCKER_EXTERNAL_PORT_OPENWEBUI` | Host port mapping for Open WebUI container | `8080` | `3004` |
-| `DOCKER_EXTERNAL_PORT_MCP_SERVER` | Host port mapping for MCP server container | `8000` | `18004` |
-| `DOCKER_EXTERNAL_PORT_MCPO_PROXY` | Host port mapping for MCPO proxy container | `8000` | `8004` |
+| `DOCKER_EXTERNAL_PORT_OPENWEBUI` | Host port mapping for Open WebUI container | - | `3004` |
+| `DOCKER_EXTERNAL_PORT_MCP_SERVER` | Host port mapping for MCP server container | - | `18004` |
+| `DOCKER_EXTERNAL_PORT_MCPO_PROXY` | Host port mapping for MCPO proxy container | - | `8004` |
 
-**Note**: `MYSQL_DATABASE` serves as the default target database for operations when no specific database is specified. In Docker environments, if set to a custom database name, this database will be automatically created during initial MySQL startup.
+**Note**: `MYSQL_DATABASE` serves as the default target database for operations when no specific database is specified. The demo MySQL container creates a database of this name when it initializes its data directory.
 
-**User Permission Management**: When using a non-root `MYSQL_USER`, the initialization process automatically:
+**User Permission Management**: The demo initialization script:
 - Creates the specified user if it doesn't exist
 - Grants full permissions on the 4 test databases (`test_ecommerce`, `test_analytics`, `test_inventory`, `test_hr`)
-- Maintains security by restricting access to only the necessary databases
-- Enables monitoring capabilities through automatic information_schema/performance_schema access
+- Leaves access to other schemas to the administrator
+- Leaves Performance Schema read privileges to the administrator. See the [access requirements](docs/configuration.md#least-privilege-account).
 
 ---
 
@@ -996,12 +1014,10 @@ Only tools declaring `database_name` accept it. Check each tool description for 
    SHOW GRANTS FOR 'username'@'host';
    ```
    
-   **Quick fix for monitoring user setup**:
+   **Example for a monitoring account**. As a MySQL administrator, replace the host, schema and password placeholders. Grant additional access as required by the [tools you use](docs/configuration.md#least-privilege-account).
    ```sql
-   -- Create monitoring user with necessary permissions
-   CREATE USER 'monitoring'@'%' IDENTIFIED BY 'secure_password';
-   GRANT SELECT ON *.* TO 'monitoring'@'%';
-   GRANT PROCESS ON *.* TO 'monitoring'@'%';
+   CREATE USER 'monitoring'@'client-host' IDENTIFIED BY 'replace-with-a-strong-password';
+   GRANT SELECT ON your_database.* TO 'monitoring'@'client-host';
    ```
 
 2. **"Table doesn't exist" for Performance Schema**: Check Performance Schema status
@@ -1066,7 +1082,7 @@ Only tools declaring `database_name` accept it. Check each tool description for 
 3. **Data persistence**: Ensure volume mounts are working
    ```bash
    docker volume ls
-   docker volume inspect mcp-mysql-ops_mysql_data
+   docker volume inspect mysql-data-mcp-mysql-ops
    ```
 
 ---
@@ -1079,7 +1095,7 @@ This MCP server is designed for easy extensibility. Follow these 5 simple steps 
 
 #### 1. **Add Helper Functions (Optional)**
 
-Add reusable data functions to `src/<package_name>/functions.py`:
+Add reusable data functions to `src/mcp_mysql_ops/functions.py`. Implement the data connection and fetch operations for your service.
 
 ```python
 async def get_your_custom_data(target_resource: str = None) -> List[Dict[str, Any]]:
@@ -1097,40 +1113,40 @@ async def get_your_custom_data(target_resource: str = None) -> List[Dict[str, An
 
 #### 2. **Create Your MCP Tool**
 
-Add your tool function to `src/<package_name>/mcp_main.py`:
+Add your tool function to `src/mcp_mysql_ops/mcp_main.py`:
 
 ```python
 @mcp.tool()
 async def get_your_custom_analysis(limit: int = 50, target_name: Optional[str] = None) -> str:
     """
     [Tool Purpose]: Brief description of what your tool does
-    
+
     [Exact Functionality]:
     - Feature 1: Data aggregation and analysis
     - Feature 2: Resource monitoring and insights
     - Feature 3: Performance metrics and reporting
-    
+
     [Required Use Cases]:
     - When user asks "your specific analysis request"
     - Your business-specific monitoring needs
-    
+
     Args:
         limit: Maximum results (1-100)
         target_name: Target resource/service name
-    
+
     Returns:
         Formatted analysis results
     """
     try:
         limit = max(1, min(limit, 100))  # Always validate input
-        
+
         results = await get_your_custom_data(target_resource=target_name)
-        
+
         if results:
             results = results[:limit]
-        
+
         return format_table_data(results, f"Custom Analysis (Top {len(results)})")
-        
+
     except Exception as e:
         logger.error(f"Failed to get custom analysis: {e}")
         return f"Error: {str(e)}"
@@ -1138,7 +1154,7 @@ async def get_your_custom_analysis(limit: int = 50, target_name: Optional[str] =
 
 #### 3. **Update Imports (If Needed)**
 
-Add your helper function to imports in `src/<package_name>/mcp_main.py`:
+Add your helper function to imports in `src/mcp_mysql_ops/mcp_main.py`:
 
 ```python
 from .functions import (
@@ -1153,9 +1169,8 @@ from .functions import (
   Clients send this description to the model.
 - Add example requests to
   [Example queries by area](docs/usage-guide.md#example-queries-by-area).
-- Edit `src/<package_name>/server_instructions.md` only when a rule that
-  spans several tools changes. Keep it at 4,096 characters or fewer;
-  Claude Code truncates longer instructions.
+- Edit `src/mcp_mysql_ops/server_instructions.md` only when a rule that
+  spans several tools changes. Keep it at 4,096 characters or fewer.
 
 #### 5. **Test Your Tool**
 
@@ -1208,12 +1223,11 @@ and compare the runtime settings with the [observed results](docs/configuration.
 
 ## Security Notes
 
-- All tools are **read-only** - no data modification capabilities
-- Every connection runs `SET SESSION TRANSACTION READ ONLY`, so MySQL itself rejects data, schema, and account changes
-- Account password hashes are masked in get_user_list. SQL and engine output can contain sensitive data.
-- No direct SQL execution - only predefined, safe queries; values are bound and object names are quoted
-- Follows principle of least privilege; see [Read-only enforcement and least-privilege account](docs/configuration.md#read-only-enforcement)
-- Compatible with MySQL security best practices
+- All registered tools are read-only.
+- Every connection runs `SET SESSION TRANSACTION READ ONLY` to set the session to read-only.
+- `get_user_list` masks account password hashes in SQL. SQL and engine output can contain sensitive data.
+- The server runs predefined queries with bound values and quoted object names.
+- Grant the privileges each tool needs. See [read-only enforcement](docs/configuration.md#read-only-enforcement) and the [least-privilege account](docs/configuration.md#least-privilege-account).
 
 ---
 
@@ -1256,7 +1270,7 @@ attaches it alongside the MCP Bundle to that tag's GitHub Release.
 ---
 
 ## License
-Freely use, modify, and distribute under the **MIT License**.
+Freely use, modify, and distribute under the [MIT License](LICENSE).
 
 ---
 
