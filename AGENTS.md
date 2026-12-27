@@ -1,5 +1,7 @@
 # AGENTS.md
 
+Keep every Markdown document’s `.ko.md` translation in sync with the English original, including all content and section order.
+
 ## Maintain the MCP server instructions
 
 `src/mcp_mysql_ops/server_instructions.md` is sent to every client in the
