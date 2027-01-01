@@ -39,11 +39,12 @@ MySQL 서버 버전과 가동 시간을 알려줘.
 ## 빠른 시작
 
 MCP-MySQL-Ops를 실행하는 컴퓨터에서 접근할 수 있는 MySQL 서버와 계정이 필요합니다.
-아래 두 방법 중 하나를 선택하세요. Claude Desktop은 로컬 stdio(표준 입출력) 번들을 사용합니다.
+아래 방법 중 하나를 선택하세요. Claude Desktop에서 MCPB를 설치하는 방법이 가장 빠릅니다.
+터미널에서 사용하려면 [Claude Code CLI](#claude-code-cli)를 참고하세요.
 Docker Compose는 MCP 서버, OpenWebUI, 선택 사항인 MCPO 호환 프록시, 예제 MySQL 데이터베이스를 실행합니다.
-두 방법의 연결 경로는 [흐름도](#flow-diagram-of-quickstarttutorial)를 참고하세요.
+Claude Desktop과 OpenWebUI의 연결 경로는 [흐름도](#flow-diagram-of-quickstarttutorial)를 참고하세요.
 
-두 방법 모두 등록된 MySQL 도구는 읽기 전용입니다.
+세 방법 모두 등록된 MySQL 도구는 읽기 전용입니다.
 
 <a id="claude-desktop-integration"></a>
 
@@ -132,6 +133,42 @@ MCPO(`http://localhost:8004`), 예제 MySQL 데이터베이스(`127.0.0.1:13306`
 
 [OpenWebUI 안내](docs/openwebui-guide.ko.md)에서 MCP 직접 연결, MCPO, Bearer 인증, 모델 설정,
 기존 MySQL 서버 연결 및 문제 해결을 확인할 수 있습니다.
+
+<a id="claude-code-cli"></a>
+
+### 방법 C. Claude Code CLI
+
+Claude Code를 실행하는 컴퓨터의 `PATH`에서 `claude`와 `uvx`를 사용할 수 있어야 합니다.
+아래 예시 값을 MySQL 서버와 읽기 전용 계정에 맞게 바꾸고, 프로젝트 외부의
+`~/.mcp-mysql-ops.env`에 저장하세요.
+
+```dotenv
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=mysql_reader
+MYSQL_PASSWORD='replace-with-your-password'
+MYSQL_DATABASE=app_db
+```
+
+Claude Code를 사용할 프로젝트 디렉터리에서 Bash 또는 Zsh로 아래 명령을 실행하세요.
+`--scope local`로 등록하면 해당 프로젝트에서 본인만 사용할 수 있습니다.
+Claude Code는 PyPI 패키지를 로컬에서 실행하고 stdio(표준 입출력)로 연결합니다.
+
+```bash
+claude mcp add \
+  --scope local \
+  --transport stdio \
+  mcp-mysql-ops -- \
+  uvx --python 3.12 \
+    --env-file "$HOME/.mcp-mysql-ops.env" \
+    mcp-mysql-ops --type stdio
+```
+
+같은 디렉터리에서 `claude`를 실행한 뒤 `/mcp`에서 `mcp-mysql-ops`가 연결됐는지 확인하세요.
+`mcp-mysql-ops로 MySQL 서버 버전과 가동 시간을 알려줘.`라고 요청합니다.
+
+[Claude Code MCP 공식 문서](https://code.claude.com/docs/en/mcp) ·
+[uvx 명령어 참고 문서](https://docs.astral.sh/uv/reference/cli/#uvx)
 
 ### 기타 설치 및 운영 안내
 

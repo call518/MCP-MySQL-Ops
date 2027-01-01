@@ -39,12 +39,13 @@ Check lock waits and index usage.
 ## Quick Start
 
 You need a MySQL account and a server reachable from the computer that runs
-MCP-MySQL-Ops. Choose one path. Claude Desktop uses a local stdio bundle;
+MCP-MySQL-Ops. Choose one path. Claude Desktop with MCPB is the fastest setup.
+For the terminal, see [Claude Code CLI](#claude-code-cli).
 Docker Compose runs the MCP server, OpenWebUI, optional MCPO compatibility
 proxy, and a test MySQL database.
-See the [connection diagram](#flow-diagram-of-quickstarttutorial) for both paths.
+The [connection diagram](#flow-diagram-of-quickstarttutorial) covers Claude Desktop and OpenWebUI.
 
-All registered MySQL tools are read-only in both paths.
+All registered MySQL tools are read-only in all three paths.
 
 <a id="claude-desktop-integration"></a>
 
@@ -142,6 +143,43 @@ These steps apply to both the direct MCP connection and MCPO.
 The [OpenWebUI guide](docs/openwebui-guide.md) explains direct MCP versus MCPO,
 Bearer authentication, model settings, existing MySQL servers, and
 troubleshooting.
+
+<a id="claude-code-cli"></a>
+
+### Option C — Claude Code CLI
+
+On the computer running Claude Code, make sure `claude` and `uvx` are on your
+`PATH`. Save your MySQL connection settings in `~/.mcp-mysql-ops.env` outside
+the project, replacing the sample values with those for your MySQL server and
+read-only account.
+
+```dotenv
+MYSQL_HOST=127.0.0.1
+MYSQL_PORT=3306
+MYSQL_USER=mysql_reader
+MYSQL_PASSWORD='replace-with-your-password'
+MYSQL_DATABASE=app_db
+```
+
+In Bash or Zsh, run this command from the project directory where you use Claude Code.
+`--scope local` makes the registration available only to you in that project.
+Claude Code launches the PyPI package locally over stdio (standard input and output).
+
+```bash
+claude mcp add \
+  --scope local \
+  --transport stdio \
+  mcp-mysql-ops -- \
+  uvx --python 3.12 \
+    --env-file "$HOME/.mcp-mysql-ops.env" \
+    mcp-mysql-ops --type stdio
+```
+
+From the same directory, run `claude`, then use `/mcp` to check that
+`mcp-mysql-ops` is connected. Ask `Use mcp-mysql-ops to show the MySQL server version and uptime.`
+
+[Claude Code MCP documentation](https://code.claude.com/docs/en/mcp) ·
+[uvx command reference](https://docs.astral.sh/uv/reference/cli/#uvx)
 
 ### Other installation and operation guides
 
